@@ -24,7 +24,7 @@ async function sendGasEmail(
     const res = await fetch(webhookUrl, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        'Content-Type': 'application/json; charset=utf-8',
       },
       redirect: 'follow',
       body: JSON.stringify({
@@ -74,7 +74,7 @@ async function sendResendEmail(to: string, subject: string, html: string): Promi
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
+        'Content-Type': 'application/json; charset=utf-8',
       },
       body: JSON.stringify({
         from,
@@ -119,7 +119,7 @@ export async function sendOtpEmail(
   otp: string,
 ): Promise<EmailResult> {
   const safeName = name.replace(/[<>&"]/g, '');
-  const html = `
+  const html = `<!doctype html><html lang="th"><head><meta charset="UTF-8" /></head><body style="margin:0;padding:0;background:#040b17;">
   <div style="margin:0;padding:32px 16px;background:#040b17;font-family:'Segoe UI',Arial,sans-serif;color:#f5efe6;">
     <div style="max-width:520px;margin:0 auto;background:#09172b;border:1px solid rgba(211,172,108,0.4);border-radius:20px;padding:32px;text-align:center;">
       <div style="font-size:26px;font-weight:700;letter-spacing:1px;color:#f1cb94;margin-bottom:8px;">ngift</div>
@@ -136,7 +136,7 @@ export async function sendOtpEmail(
         หากคุณไม่ได้เป็นผู้สมัครสมาชิก สามารถละเว้นอีเมลฉบับนี้ได้เลยครับ
       </p>
     </div>
-  </div>`;
+  </div></body></html>`;
 
   const plainText = `สวัสดีคุณ ${safeName}\n\nรหัสยืนยัน OTP สำหรับสมัครสมาชิก ngift Team Workspace ของคุณคือ: ${otp}\n(รหัสมีอายุการใช้งาน 10 นาที)\n\nหากคุณไม่ได้เป็นผู้สมัครสมาชิก สามารถละเว้นอีเมลฉบับนี้ได้`;
 
@@ -153,12 +153,13 @@ export async function sendWelcomeEmail(
   const safeTeam = teamName.replace(/[<>&"]/g, '');
   const teamUrl = `${originUrl.replace(/\/+$/, '')}/team`;
 
-  const html = `
+  const html = `<!doctype html><html lang="th"><head><meta charset="UTF-8" /></head><body style="margin:0;padding:0;background:#040b17;">
   <div style="margin:0;padding:32px 16px;background:#040b17;font-family:'Segoe UI',Arial,sans-serif;color:#f5efe6;">
     <div style="max-width:540px;margin:0 auto;background:#09172b;border:1px solid rgba(211,172,108,0.45);border-radius:20px;padding:36px 32px;text-align:center;">
       <div style="font-size:28px;font-weight:700;letter-spacing:1px;color:#f1cb94;margin-bottom:6px;">ngift</div>
       <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#9eb1c8;margin-bottom:24px;">Welcome to ngift Team</div>
-      <h1 style="font-size:22px;color:#fff5df;margin:0 0 12px;">ขอบคุณที่สมัครสมาชิกครับ คุณ${safeName} 🎉</h1>
+      <h1 style="font-size:22px;color:#fff5df;margin:0 0 12px;">ขอบคุณที่สมัครสมาชิกครับ คุณ${safeName}</h1>
+      <div style="font-size:16px;color:#f1cb94;margin:0 0 16px;letter-spacing:8px;">&#10022; &#10022; &#10022;</div>
       <p style="font-size:14px;line-height:1.75;color:#d2dfef;margin:0 0 24px;">
         บัญชี Team Workspace สำหรับ <strong style="color:#ffe1ac;">${safeTeam}</strong> ยืนยันตัวตนเรียบร้อยแล้ว<br/>
         คุณสามารถเริ่มสร้างการ์ดของขวัญดิจิทัล บันทึก Brand Kit ส่วนตัว สร้างลิงก์จำนวนมากจาก CSV และติดตามยอดเปิดการ์ดได้ทันที
@@ -167,10 +168,10 @@ export async function sendWelcomeEmail(
         เข้าสู่ ngift Team Workspace
       </a>
       <p style="font-size:12px;color:#7e93ad;margin:28px 0 0;">
-        หากพบปัญหาการใช้งาน สามารถแจ้งเคสผ่านหน้า "แจ้งปัญหา / Support" ในระบบ Team ได้ตลอดเวลา
+        หากพบปัญหาการใช้งาน สามารถแจ้งเคสผ่านหน้า &quot;แจ้งปัญหา / Support&quot; ในระบบ Team ได้ตลอดเวลา
       </p>
     </div>
-  </div>`;
+  </div></body></html>`;
 
   const plainText = `ขอบคุณที่สมัครสมาชิกครับ คุณ${safeName}\n\nบัญชี Team Workspace สำหรับ ${safeTeam} ยืนยันตัวตนเรียบร้อยแล้ว\nเข้าสู่ระบบได้ที่: ${teamUrl}`;
 

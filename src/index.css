@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans Thai", "Leelawadee UI", Tahoma, sans-serif;
+  --font-script: "Pinyon Script", Georgia, cursive;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: #030a15;
+    color: #fff5df;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.bg-midnight-studio {
+  background: radial-gradient(ellipse at 25% 32%, #18304c 0%, #061122 52%, #030a15 100%);
+}
+
+.btn-gold {
+  background: linear-gradient(115deg, #eab875 0%, #fff0c8 48%, #e8b46a 100%);
+  color: #122139;
+  box-shadow: 0 8px 28px rgba(255, 207, 117, 0.25);
+}
+
+.btn-gold:hover {
+  filter: brightness(1.04);
+}
+
+.text-gold-metallic {
+  background: linear-gradient(180deg, #bc8542 0%, #fff6d0 46%, #d39645 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.card-gold-frame {
+  pointer-events: none;
+  border: 1px solid rgba(211, 172, 108, 0.36);
+  border-radius: 15px;
+  mask-image: linear-gradient(black, transparent 44%, transparent 62%, black);
+  -webkit-mask-image: linear-gradient(black, transparent 44%, transparent 62%, black);
+}
+
+.gift-art-mask {
+  mask-image: linear-gradient(transparent, #000 16%, #000 83%, transparent);
+  -webkit-mask-image: linear-gradient(transparent, #000 16%, #000 83%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

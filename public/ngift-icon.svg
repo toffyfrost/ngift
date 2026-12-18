@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ngift-gold-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#132542" />
+      <stop offset="100%" stop-color="#050d1c" />
+    </linearGradient>
+    <linearGradient id="ngift-gold" x1="12" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8d89c" />
+      <stop offset="48%" stop-color="#fff4d4" />
+      <stop offset="100%" stop-color="#c99142" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#ngift-gold-bg)" stroke="url(#ngift-gold)" stroke-width="2" />
+  <!-- Minimalist gift box -->
+  <rect x="16" y="28" width="32" height="22" rx="4" stroke="url(#ngift-gold)" stroke-width="2.4" />
+  <rect x="13" y="21" width="38" height="7" rx="3" stroke="url(#ngift-gold)" stroke-width="2.4" />
+  <line x1="32" y1="21" x2="32" y2="50" stroke="url(#ngift-gold)" stroke-width="2.4" />
+  <!-- Ribbon bow loops -->
+  <path d="M32 21C29 14 21 12 20 16.5C19 20 26 21 32 21Z" stroke="url(#ngift-gold)" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M32 21C35 14 43 12 44 16.5C45 20 38 21 32 21Z" stroke="url(#ngift-gold)" stroke-width="2.2" stroke-linejoin="round" />
+  <!-- 4-point star sparkle -->
+  <path d="M48 11L49.2 14.3L52.5 15.5L49.2 16.7L48 20L46.8 16.7L43.5 15.5L46.8 14.3L48 11Z" fill="#fff1c7" />
+</svg>

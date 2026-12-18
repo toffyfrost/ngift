@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 56" fill="none">
+  <defs>
+    <linearGradient id="ngift-mark-gold" x1="4" y1="4" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f7d598" />
+      <stop offset="48%" stop-color="#fff4d6" />
+      <stop offset="100%" stop-color="#c68e3f" />
+    </linearGradient>
+    <linearGradient id="ngift-text-gold" x1="60" y1="10" x2="210" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f4cb88" />
+      <stop offset="50%" stop-color="#fff5da" />
+      <stop offset="100%" stop-color="#d79f4f" />
+    </linearGradient>
+  </defs>
+  <!-- Emblem -->
+  <g transform="translate(4, 4)">
+    <rect x="1" y="1" width="46" height="46" rx="13" fill="#091629" fill-opacity="0.72" stroke="url(#ngift-mark-gold)" stroke-width="1.8" />
+    <rect x="12" y="21" width="24" height="16.5" rx="3" stroke="url(#ngift-mark-gold)" stroke-width="2" />
+    <rect x="9.5" y="15.5" width="29" height="5.5" rx="2.4" stroke="url(#ngift-mark-gold)" stroke-width="2" />
+    <line x1="24" y1="15.5" x2="24" y2="37.5" stroke="url(#ngift-mark-gold)" stroke-width="2" />
+    <path d="M24 15.5C21.8 10.5 16 9.2 15.3 12.2C14.6 14.8 19.6 15.5 24 15.5Z" stroke="url(#ngift-mark-gold)" stroke-width="1.8" stroke-linejoin="round" />
+    <path d="M24 15.5C26.2 10.5 32 9.2 32.7 12.2C33.4 14.8 28.4 15.5 24 15.5Z" stroke="url(#ngift-mark-gold)" stroke-width="1.8" stroke-linejoin="round" />
+    <path d="M36.5 7L37.4 9.6L40 10.5L37.4 11.4L36.5 14L35.6 11.4L33 10.5L35.6 9.6L36.5 7Z" fill="#fff2cb" />
+  </g>
+  <!-- Custom geometric wordmark: ngift -->
+  <g fill="url(#ngift-text-gold)">
+    <!-- n -->
+    <path d="M68 38V20.5H72.3V23.4C73.6 21.3 76 20 79.1 20C83.9 20 86.8 23.1 86.8 28.3V38H82.4V28.9C82.4 25.6 80.7 23.7 77.7 23.7C74.5 23.7 72.4 25.9 72.4 29.5V38H68Z" />
+    <!-- g -->
+    <path d="M101.8 45.2C97.1 45.2 93.7 43.2 92.6 40.1L96.6 38.6C97.4 40.6 99.3 41.7 101.9 41.7C105.7 41.7 107.7 39.7 107.7 36.1V34.1C106.3 36.2 103.9 37.5 100.7 37.5C95.4 37.5 91.8 33.7 91.8 28.7C91.8 23.7 95.4 20 100.7 20C103.9 20 106.3 21.3 107.7 23.4V20.5H112V35.8C112 41.9 108.1 45.2 101.8 45.2ZM101.9 33.9C105.4 33.9 107.8 31.7 107.8 28.7C107.8 25.7 105.4 23.6 101.9 23.6C98.5 23.6 96.2 25.8 96.2 28.7C96.2 31.7 98.5 33.9 101.9 33.9Z" />
+    <!-- i stem -->
+    <rect x="119.5" y="20.5" width="4.4" height="17.5" rx="1.2" />
+    <!-- i sparkle dot -->
+    <path d="M121.7 10.6L122.9 14L126.3 15.2L122.9 16.4L121.7 19.8L120.5 16.4L117.1 15.2L120.5 14L121.7 10.6Z" fill="#fff4d1" />
+    <!-- f -->
+    <path d="M133.2 38V24H129.6V20.5H133.2V18.7C133.2 13.7 136.1 11.2 141.1 11.2C142.5 11.2 143.7 11.4 144.6 11.7V15.2C143.8 14.9 142.9 14.8 141.9 14.8C139 14.8 137.6 16.1 137.6 19V20.5H143.7V24H137.6V38H133.2Z" />
+    <!-- t -->
+    <path d="M156.9 38.4C152.2 38.4 149.8 36 149.8 31.4V24H146.4V20.5H149.8V15.4L154.2 14.1V20.5H160.2V24H154.2V31.1C154.2 33.6 155.3 34.7 157.8 34.7C158.8 34.7 159.7 34.5 160.5 34.2V37.7C159.5 38.2 158.2 38.4 156.9 38.4Z" />
+  </g>
+</svg>

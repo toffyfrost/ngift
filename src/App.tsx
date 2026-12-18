@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, FileSpreadsheet, LogOut, Settings2, Sparkles } from 'lucide-react';
+import {
+  BarChart3,
+  FileSpreadsheet,
+  LifeBuoy,
+  LogOut,
+  Settings2,
+  Shield,
+  Sparkles,
+} from 'lucide-react';
+import { AdminDashboard } from './components/AdminDashboard';
 import { BulkCsvPanel } from './components/BulkCsvPanel';
 import { CardEditor } from './components/CardEditor';
 import { GiftCard } from './components/GiftCard';
 import { NgiftLogo } from './components/NgiftLogo';
+import { SupportBoardPanel } from './components/SupportBoardPanel';
 import { TeamAuthGate } from './components/TeamAuthGate';
 import { TeamSettingsPanel } from './components/TeamSettingsPanel';
 import { TrackingDashboard } from './components/TrackingDashboard';
@@ -40,11 +50,15 @@ import {
 } from './utils/sound';
 import type { BrandKitPreset, TeamWorkspaceConfig } from './utils/storage';
 
-type TeamTab = 'studio' | 'bulk' | 'tracking' | 'settings';
+type TeamTab = 'studio' | 'bulk' | 'tracking' | 'support' | 'settings';
+type AppRouteMode = 'public' | 'team' | 'admin';
 
-function isTeamRoute(): boolean {
-  if (typeof window === 'undefined') return false;
-  return window.location.pathname.toLowerCase().startsWith('/team');
+function detectRouteMode(): AppRouteMode {
+  if (typeof window === 'undefined') return 'public';
+  const path = window.location.pathname.toLowerCase();
+  if (path.startsWith('/admin')) return 'admin';
+  if (path.startsWith('/team')) return 'team';
+  return 'public';
 }
 
 function buildEmptyData(): CardData {
@@ -67,9 +81,9 @@ const DEFAULT_TEAM_CONFIG: TeamWorkspaceConfig = {
 };
 
 export function App() {
-  const [appMode] = useState<'public' | 'team'>(() => (isTeamRoute() ? 'team' : 'public'));
+  const [appMode] = useState<AppRouteMode>(() => detectRouteMode());
   const [teamUser, setTeamUser] = useState<TeamUser | null>(null);
-  const [isCheckingAuth, setIsCheckingAuth] = useState(() => isTeamRoute());
+  const [isCheckingAuth, setIsCheckingAuth] = useState(() => detectRouteMode() !== 'public');
   const [teamTab, setTeamTab] = useState<TeamTab>('studio');
   const [teamConfig, setTeamConfig] = useState<TeamWorkspaceConfig>(DEFAULT_TEAM_CONFIG);
 
@@ -213,16 +227,16 @@ export function App() {
     }
   }, []);
 
-  // Check existing session when opening /team
+  // Check existing session when opening /team or /admin
   useEffect(() => {
-    if (appMode !== 'team') return;
+    if (appMode === 'public') return;
     let active = true;
     setIsCheckingAuth(true);
     fetchCurrentUser()
       .then(async (user) => {
         if (!active) return;
         setTeamUser(user);
-        if (user) {
+        if (user && appMode === 'team') {
           await hydrateTeamWorkspace(user);
         }
       })
@@ -599,12 +613,12 @@ export function App() {
     );
   }
 
-  // Require authentication on /team
-  if (appMode === 'team') {
+  // Require authentication on /team and /admin
+  if (appMode === 'team' || appMode === 'admin') {
     if (isCheckingAuth) {
       return (
         <main className="flex min-h-dvh items-center justify-center bg-[#020710] text-sm text-[#ffe1a4]">
-          {isEn ? 'Checking team session…' : 'กำลังตรวจสอบสิทธิ์เข้าสู่ระบบ…'}
+          {isEn ? 'Checking session…' : 'กำลังตรวจสอบสิทธิ์เข้าสู่ระบบ…'}
         </main>
       );
     }
@@ -612,8 +626,51 @@ export function App() {
       return (
         <TeamAuthGate
           lang={data.lang}
+          titleOverride={appMode === 'admin' ? 'Admin' : 'Team'}
           onChangeLang={(lang) => handleChange({ lang })}
           onAuthenticated={handleAuthenticated}
+        />
+      );
+    }
+    if (appMode === 'admin') {
+      if (teamUser.role !== 'admin') {
+        return (
+          <main className="flex min-h-dvh flex-col items-center justify-center bg-[#020710] px-4 text-center text-[#f5efe6]">
+            <div className="max-w-md rounded-3xl border border-[#2d415b] bg-[#071324] p-7">
+              <Shield className="mx-auto h-10 w-10 text-amber-300" />
+              <h1 className="mt-3 text-lg font-semibold text-[#fff5df]">
+                {isEn ? 'Admin Access Required' : 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น'}
+              </h1>
+              <p className="mt-1.5 text-xs text-[#9eb1c8]">
+                {isEn
+                  ? `Signed in as ${teamUser.email} (Standard User). Contact an administrator for access.`
+                  : `บัญชี ${teamUser.email} ยังไม่มีสิทธิ์ Admin กรุณาติดต่อผู้ดูแลระบบ`}
+              </p>
+              <div className="mt-5 flex justify-center gap-2">
+                <a
+                  href="/team"
+                  className="btn-gold rounded-full px-5 py-2 text-xs font-bold"
+                >
+                  {isEn ? 'Back to Team' : 'กลับไปหน้า Team'}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="cursor-pointer rounded-full border border-[#3a4f6b] px-4 py-2 text-xs text-[#ffb4b4]"
+                >
+                  {isEn ? 'Sign Out' : 'ออกจากระบบ'}
+                </button>
+              </div>
+            </div>
+          </main>
+        );
+      }
+      return (
+        <AdminDashboard
+          user={teamUser}
+          lang={data.lang}
+          onChangeLang={(lang) => handleChange({ lang })}
+          onLogout={() => void handleLogout()}
         />
       );
     }
@@ -648,7 +705,8 @@ export function App() {
                     label: isEn ? `Tracking (${recentCards.length})` : `ติดตามผล (${recentCards.length})`,
                     icon: BarChart3,
                   },
-                  { id: 'settings', label: isEn ? 'Team Settings' : 'ตั้งค่าทีม', icon: Settings2 },
+                  { id: 'support', label: isEn ? 'Support' : 'แจ้งปัญหา', icon: LifeBuoy },
+                  { id: 'settings', label: isEn ? 'Settings' : 'ตั้งค่า', icon: Settings2 },
                 ] as const
               ).map((tab) => {
                 const Icon = tab.icon;
@@ -675,11 +733,21 @@ export function App() {
                 );
               })}
 
+              {teamUser.role === 'admin' && (
+                <a
+                  href="/admin"
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                >
+                  <Shield className="h-3.5 w-3.5" />
+                  Admin
+                </a>
+              )}
+
               <a
                 href="/"
                 className="ml-1 rounded-full border border-[#3a4f6b] px-3 py-1.5 text-xs text-[#9eb1c8] transition hover:border-[#f1cb94] hover:text-white"
               >
-                {isEn ? 'Public View' : 'หน้า Public'}
+                {isEn ? 'Public' : 'หน้า Public'}
               </a>
 
               <button
@@ -718,6 +786,10 @@ export function App() {
             onClearAll={handleClearRecentCards}
           />
         </main>
+      ) : appMode === 'team' && teamTab === 'support' ? (
+        <main className="px-4 py-8 sm:px-6">
+          <SupportBoardPanel lang={data.lang} />
+        </main>
       ) : appMode === 'team' && teamTab === 'settings' && teamUser ? (
         <main className="px-4 py-8 sm:px-6">
           <TeamSettingsPanel
@@ -731,7 +803,7 @@ export function App() {
       ) : (
         <main className="flex min-h-[calc(100svh-57px)] flex-col items-center justify-center gap-10 px-[6%] py-8 md:flex-row md:items-start md:gap-[clamp(28px,6vw,96px)] md:px-[5%] md:py-10">
           <CardEditor
-            mode={appMode}
+            mode={appMode === 'team' ? 'team' : 'public'}
             data={data}
             statusMsg={statusMsg}
             manualUrl={manualUrl}

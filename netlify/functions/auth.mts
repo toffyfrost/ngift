@@ -1,31 +1,44 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 import type { Config } from '@netlify/functions';
+import { sendOtpEmail, sendWelcomeEmail } from './_email';
 import {
   buildSessionCookie,
   getAuthenticatedUser,
+  isEnvAdminEmail,
+  OTP_STORE,
   parseCookieToken,
   SESSION_TTL_SEC,
   SESSIONS_STORE,
   USERS_STORE,
   type SessionRecord,
   type SessionUser,
+  type StoredUser,
+  type UserRole,
 } from './_session';
 
-interface StoredUser extends SessionUser {
-  passwordHash: string;
+interface PendingOtpRecord {
+  email: string;
+  name: string;
+  teamName: string;
   salt: string;
-  createdAt: string;
+  passwordHash: string;
+  otpHash: string;
+  otpSalt: string;
+  attempts: number;
+  expiresAt: string;
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_OTP_ATTEMPTS = 5;
 
-function hashPassword(password: string, salt: string): string {
-  return scryptSync(password, salt, 64).toString('hex');
+function hashSecret(secret: string, salt: string): string {
+  return scryptSync(secret, salt, 64).toString('hex');
 }
 
-function verifyPassword(password: string, salt: string, expectedHex: string): boolean {
-  const actual = Buffer.from(hashPassword(password, salt), 'hex');
+function verifySecret(secret: string, salt: string, expectedHex: string): boolean {
+  const actual = Buffer.from(hashSecret(secret, salt), 'hex');
   const expected = Buffer.from(expectedHex, 'hex');
   if (actual.length !== expected.length) return false;
   return timingSafeEqual(actual, expected);
@@ -35,13 +48,29 @@ async function createSession(user: SessionUser, req: Request): Promise<string> {
   const token = randomBytes(32).toString('hex');
   const now = Date.now();
   const record: SessionRecord = {
-    ...user,
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    teamName: user.teamName,
+    role: user.role,
     createdAt: new Date(now).toISOString(),
     expiresAt: new Date(now + SESSION_TTL_SEC * 1000).toISOString(),
   };
   const sessionStore = getStore(SESSIONS_STORE);
   await sessionStore.set(`session:${token}`, JSON.stringify(record));
   return buildSessionCookie(token, req, SESSION_TTL_SEC);
+}
+
+async function addUserToIndex(email: string): Promise<boolean> {
+  const usersStore = getStore(USERS_STORE);
+  const raw = await usersStore.get('meta:user-index', { type: 'text' });
+  const list: string[] = raw ? (JSON.parse(raw) as string[]) : [];
+  const isFirstUser = list.length === 0;
+  if (!list.includes(email)) {
+    list.push(email);
+    await usersStore.set('meta:user-index', JSON.stringify(list));
+  }
+  return isFirstUser;
 }
 
 export default async (req: Request): Promise<Response> => {
@@ -66,6 +95,7 @@ export default async (req: Request): Promise<Response> => {
         password?: string;
         name?: string;
         teamName?: string;
+        otp?: string;
       } | null;
 
       const action = body?.action || '';
@@ -86,8 +116,6 @@ export default async (req: Request): Promise<Response> => {
       }
 
       const email = (body?.email || '').trim().toLowerCase();
-      const password = typeof body?.password === 'string' ? body.password : '';
-
       if (!EMAIL_PATTERN.test(email)) {
         return new Response(JSON.stringify({ error: 'Invalid email format', code: 'INVALID_EMAIL' }), {
           status: 400,
@@ -96,10 +124,13 @@ export default async (req: Request): Promise<Response> => {
       }
 
       const usersStore = getStore(USERS_STORE);
+      const otpStore = getStore(OTP_STORE);
 
+      // Step 1 of Registration: validate, create 6-digit OTP, send verification email
       if (action === 'register') {
         const name = (body?.name || '').trim().slice(0, 60);
         const teamName = (body?.teamName || '').trim().slice(0, 80);
+        const password = typeof body?.password === 'string' ? body.password : '';
 
         if (!name || !teamName) {
           return new Response(
@@ -123,33 +154,161 @@ export default async (req: Request): Promise<Response> => {
         }
 
         const salt = randomBytes(16).toString('hex');
-        const user: StoredUser = {
-          id: `u_${randomBytes(12).toString('hex')}`,
+        const otpCode = String(randomInt(100000, 1000000));
+        const otpSalt = randomBytes(12).toString('hex');
+
+        const pending: PendingOtpRecord = {
           email,
           name,
           teamName,
           salt,
-          passwordHash: hashPassword(password, salt),
+          passwordHash: hashSecret(password, salt),
+          otpSalt,
+          otpHash: hashSecret(otpCode, otpSalt),
+          attempts: 0,
+          expiresAt: new Date(Date.now() + OTP_TTL_MS).toISOString(),
+        };
+
+        await otpStore.set(`otp:${email}`, JSON.stringify(pending));
+        const emailResult = await sendOtpEmail(email, name, otpCode);
+
+        return new Response(
+          JSON.stringify({
+            otpRequired: true,
+            email,
+            emailSent: emailResult.sent,
+            emailProvider: emailResult.provider,
+            // Only return preview OTP when email provider is not yet configured in Netlify env
+            ...(emailResult.provider === 'unconfigured' ? { devOtp: otpCode } : {}),
+          }),
+          { status: 200, headers: baseHeaders },
+        );
+      }
+
+      // Resend OTP for pending registration
+      if (action === 'resend_otp') {
+        const rawPending = await otpStore.get(`otp:${email}`, { type: 'text' });
+        if (!rawPending) {
+          return new Response(
+            JSON.stringify({ error: 'No pending registration found', code: 'OTP_EXPIRED' }),
+            { status: 404, headers: baseHeaders },
+          );
+        }
+
+        const pending = JSON.parse(rawPending) as PendingOtpRecord;
+        const otpCode = String(randomInt(100000, 1000000));
+        const otpSalt = randomBytes(12).toString('hex');
+        pending.otpSalt = otpSalt;
+        pending.otpHash = hashSecret(otpCode, otpSalt);
+        pending.attempts = 0;
+        pending.expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
+
+        await otpStore.set(`otp:${email}`, JSON.stringify(pending));
+        const emailResult = await sendOtpEmail(email, pending.name, otpCode);
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            emailSent: emailResult.sent,
+            emailProvider: emailResult.provider,
+            ...(emailResult.provider === 'unconfigured' ? { devOtp: otpCode } : {}),
+          }),
+          { status: 200, headers: baseHeaders },
+        );
+      }
+
+      // Step 2 of Registration: verify OTP, activate account, send Welcome email, sign in
+      if (action === 'verify_otp') {
+        const otpInput = (body?.otp || '').trim();
+        if (!/^\d{6}$/.test(otpInput)) {
+          return new Response(
+            JSON.stringify({ error: 'Invalid OTP format', code: 'INVALID_OTP' }),
+            { status: 400, headers: baseHeaders },
+          );
+        }
+
+        const rawPending = await otpStore.get(`otp:${email}`, { type: 'text' });
+        if (!rawPending) {
+          return new Response(
+            JSON.stringify({ error: 'OTP expired or not found', code: 'OTP_EXPIRED' }),
+            { status: 400, headers: baseHeaders },
+          );
+        }
+
+        const pending = JSON.parse(rawPending) as PendingOtpRecord;
+        if (Date.now() > Date.parse(pending.expiresAt)) {
+          await otpStore.delete(`otp:${email}`).catch(() => {});
+          return new Response(
+            JSON.stringify({ error: 'OTP expired', code: 'OTP_EXPIRED' }),
+            { status: 400, headers: baseHeaders },
+          );
+        }
+
+        if (pending.attempts >= MAX_OTP_ATTEMPTS) {
+          await otpStore.delete(`otp:${email}`).catch(() => {});
+          return new Response(
+            JSON.stringify({ error: 'Too many OTP attempts', code: 'OTP_LOCKED' }),
+            { status: 429, headers: baseHeaders },
+          );
+        }
+
+        if (!verifySecret(otpInput, pending.otpSalt, pending.otpHash)) {
+          pending.attempts += 1;
+          await otpStore.set(`otp:${email}`, JSON.stringify(pending));
+          return new Response(
+            JSON.stringify({ error: 'Incorrect OTP code', code: 'INVALID_OTP' }),
+            { status: 400, headers: baseHeaders },
+          );
+        }
+
+        // OTP verified! Create user & promote first user or ADMIN_EMAILS to admin
+        const isFirstUser = await addUserToIndex(email);
+        const role: UserRole = isFirstUser || isEnvAdminEmail(email) ? 'admin' : 'user';
+
+        const user: StoredUser = {
+          id: `u_${randomBytes(12).toString('hex')}`,
+          email: pending.email,
+          name: pending.name,
+          teamName: pending.teamName,
+          role,
+          status: 'active',
+          verified: true,
+          salt: pending.salt,
+          passwordHash: pending.passwordHash,
           createdAt: new Date().toISOString(),
         };
 
         await usersStore.set(`user:${email}`, JSON.stringify(user));
+        await otpStore.delete(`otp:${email}`).catch(() => {});
+
+        const origin = new URL(req.url).origin;
+        const welcomeRes = await sendWelcomeEmail(user.email, user.name, user.teamName, origin);
 
         const publicUser: SessionUser = {
           id: user.id,
           email: user.email,
           name: user.name,
           teamName: user.teamName,
+          role: user.role,
+          status: user.status,
         };
         const cookie = await createSession(publicUser, req);
 
-        return new Response(JSON.stringify({ authenticated: true, user: publicUser }), {
-          status: 201,
-          headers: { ...baseHeaders, 'Set-Cookie': cookie },
-        });
+        return new Response(
+          JSON.stringify({
+            authenticated: true,
+            user: publicUser,
+            welcomeEmailSent: welcomeRes.sent,
+          }),
+          {
+            status: 201,
+            headers: { ...baseHeaders, 'Set-Cookie': cookie },
+          },
+        );
       }
 
       if (action === 'login') {
+        const password = typeof body?.password === 'string' ? body.password : '';
         const raw = await usersStore.get(`user:${email}`, { type: 'text' });
         if (!raw) {
           return new Response(
@@ -159,11 +318,30 @@ export default async (req: Request): Promise<Response> => {
         }
 
         const stored = JSON.parse(raw) as StoredUser;
-        if (!verifyPassword(password, stored.salt, stored.passwordHash)) {
+        if (!verifySecret(password, stored.salt, stored.passwordHash)) {
           return new Response(
             JSON.stringify({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }),
             { status: 401, headers: baseHeaders },
           );
+        }
+
+        if (stored.status === 'suspended') {
+          return new Response(
+            JSON.stringify({ error: 'Account suspended', code: 'ACCOUNT_SUSPENDED' }),
+            { status: 403, headers: baseHeaders },
+          );
+        }
+
+        // Ensure legacy users created before index existed are indexed
+        const isFirstUser = await addUserToIndex(email);
+        const effectiveRole: UserRole =
+          stored.role === 'admin' || isFirstUser || isEnvAdminEmail(stored.email)
+            ? 'admin'
+            : 'user';
+
+        if (stored.role !== effectiveRole) {
+          stored.role = effectiveRole;
+          await usersStore.set(`user:${email}`, JSON.stringify(stored));
         }
 
         const publicUser: SessionUser = {
@@ -171,6 +349,8 @@ export default async (req: Request): Promise<Response> => {
           email: stored.email,
           name: stored.name,
           teamName: stored.teamName,
+          role: effectiveRole,
+          status: stored.status || 'active',
         };
         const cookie = await createSession(publicUser, req);
 

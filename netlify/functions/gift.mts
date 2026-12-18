@@ -1,5 +1,6 @@
 import { getStore } from '@netlify/blobs';
 import type { Config } from '@netlify/functions';
+import { recordAnalyticsEvent } from './_session';
 
 const STORE_NAME = 'ngift-cards';
 const MAX_PAYLOAD_BYTES = 200_000;
@@ -58,6 +59,10 @@ export default async (req: Request): Promise<Response> => {
       await store.set(id, raw);
       const initialStats: CardStats = { views: 0, lastOpenedAt: null };
       await store.set(`stats:${id}`, JSON.stringify(initialStats));
+      await recordAnalyticsEvent(
+        'card_created',
+        typeof parsed.occasion === 'string' ? parsed.occasion : 'newyear2027',
+      );
 
       return new Response(JSON.stringify({ id }), { status: 201, headers });
     }
@@ -116,6 +121,7 @@ export default async (req: Request): Promise<Response> => {
             lastOpenedAt: new Date().toISOString(),
           };
           await store.set(`stats:${id}`, JSON.stringify(updated));
+          await recordAnalyticsEvent('card_viewed');
         } catch {
           // Non-blocking stats failure
         }

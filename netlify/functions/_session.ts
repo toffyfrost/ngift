@@ -2,19 +2,50 @@ import { getStore } from '@netlify/blobs';
 
 export const USERS_STORE = 'ngift-users';
 export const SESSIONS_STORE = 'ngift-sessions';
+export const OTP_STORE = 'ngift-otp';
+export const ANALYTICS_STORE = 'ngift-analytics';
+export const TICKETS_STORE = 'ngift-tickets';
+
 export const SESSION_COOKIE = 'ngift_session';
 export const SESSION_TTL_SEC = 60 * 60 * 24 * 30; // 30 days
+
+export type UserRole = 'admin' | 'user';
+export type UserStatus = 'active' | 'suspended';
 
 export interface SessionUser {
   id: string;
   email: string;
   name: string;
   teamName: string;
+  role: UserRole;
+  status: UserStatus;
 }
 
-export interface SessionRecord extends SessionUser {
+export interface StoredUser extends SessionUser {
+  passwordHash: string;
+  salt: string;
+  verified: boolean;
+  createdAt: string;
+}
+
+export interface SessionRecord {
+  id: string;
+  email: string;
+  name: string;
+  teamName: string;
+  role: UserRole;
   createdAt: string;
   expiresAt: string;
+}
+
+export function isEnvAdminEmail(email: string): boolean {
+  const raw = process.env.ADMIN_EMAILS || '';
+  if (!raw.trim()) return false;
+  const list = raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
 }
 
 export function parseCookieToken(req: Request): string | null {
@@ -49,25 +80,87 @@ export async function getAuthenticatedUser(req: Request): Promise<SessionUser | 
   if (!token) return null;
 
   try {
-    const store = getStore(SESSIONS_STORE);
-    const raw = await store.get(`session:${token}`, { type: 'text' });
+    const sessionStore = getStore(SESSIONS_STORE);
+    const raw = await sessionStore.get(`session:${token}`, { type: 'text' });
     if (!raw) return null;
 
     const session = JSON.parse(raw) as SessionRecord;
-    if (!session?.id || !session?.expiresAt) return null;
+    if (!session?.id || !session?.email || !session?.expiresAt) return null;
 
     if (Date.now() > Date.parse(session.expiresAt)) {
-      await store.delete(`session:${token}`).catch(() => {});
+      await sessionStore.delete(`session:${token}`).catch(() => {});
       return null;
     }
 
+    // Cross-check latest user record so suspension or role changes take effect immediately
+    const usersStore = getStore(USERS_STORE);
+    const userRaw = await usersStore.get(`user:${session.email}`, { type: 'text' });
+    if (!userRaw) return null;
+
+    const stored = JSON.parse(userRaw) as StoredUser;
+    if (stored.status === 'suspended') {
+      return null;
+    }
+
+    const effectiveRole: UserRole =
+      stored.role === 'admin' || isEnvAdminEmail(stored.email) ? 'admin' : 'user';
+
     return {
-      id: session.id,
-      email: session.email,
-      name: session.name,
-      teamName: session.teamName,
+      id: stored.id,
+      email: stored.email,
+      name: stored.name,
+      teamName: stored.teamName,
+      role: effectiveRole,
+      status: stored.status || 'active',
     };
   } catch {
     return null;
+  }
+}
+
+export async function recordAnalyticsEvent(
+  event: 'card_created' | 'card_viewed',
+  occasion?: string,
+): Promise<void> {
+  try {
+    const store = getStore(ANALYTICS_STORE);
+    const dayKey = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+
+    // Update daily counter
+    const rawDay = await store.get(`day:${dayKey}`, { type: 'text' });
+    const dayData = rawDay
+      ? (JSON.parse(rawDay) as { date: string; cardsCreated: number; cardViews: number })
+      : { date: dayKey, cardsCreated: 0, cardViews: 0 };
+
+    if (event === 'card_created') dayData.cardsCreated += 1;
+    if (event === 'card_viewed') dayData.cardViews += 1;
+    await store.set(`day:${dayKey}`, JSON.stringify(dayData));
+
+    // Update totals & occasion breakdown
+    const rawSum = await store.get('summary', { type: 'text' });
+    const sum = rawSum
+      ? (JSON.parse(rawSum) as {
+          totalCards: number;
+          totalViews: number;
+          occasions: Record<string, number>;
+        })
+      : {
+          totalCards: 0,
+          totalViews: 0,
+          occasions: { newyear2027: 0, cny: 0, thankyou: 0, birthday: 0 },
+        };
+
+    if (event === 'card_created') {
+      sum.totalCards += 1;
+      if (occasion && typeof occasion === 'string') {
+        sum.occasions[occasion] = (sum.occasions[occasion] || 0) + 1;
+      }
+    }
+    if (event === 'card_viewed') {
+      sum.totalViews += 1;
+    }
+    await store.set('summary', JSON.stringify(sum));
+  } catch {
+    // Non-blocking analytics
   }
 }

@@ -8,7 +8,9 @@ function netlifyOgPlugin(siteUrl: string): Plugin {
     name: 'netlify-og-url',
     transformIndexHtml(html) {
       if (!normalized) return html;
-      return html.replaceAll('content="/gift-2027.jpg"', `content="${normalized}/gift-2027.jpg"`);
+      return html
+        .replaceAll('content="/og-card.jpg"', `content="${normalized}/og-card.jpg"`)
+        .replaceAll('property="og:url" content="/"', `property="og:url" content="${normalized}/"`);
     },
   };
 }

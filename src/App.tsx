@@ -24,7 +24,12 @@ import {
 } from './utils/codec';
 import { renderDesignArt } from './utils/designArt';
 import { exportCardCoverPng, exportGreetingWishPng } from './utils/exportPng';
-import { playOpenChime, playRevealChord } from './utils/sound';
+import {
+  playOpenChime,
+  playRevealChord,
+  startAmbientMusic,
+  stopAmbientMusic,
+} from './utils/sound';
 import {
   addRecentCard,
   clearBrandKit,
@@ -73,6 +78,7 @@ export function App() {
   const [stage, setStage] = useState<CardStage>('front');
   const [burstKey, setBurstKey] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [bgmPlaying, setBgmPlaying] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [manualUrl, setManualUrl] = useState('');
   const [isCreatingLink, setIsCreatingLink] = useState(false);
@@ -156,6 +162,21 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [syncFromUrl]);
 
+  // Stop background music cleanly when leaving page or hiding tab
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        stopAmbientMusic();
+        setBgmPlaying(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      stopAmbientMusic();
+    };
+  }, []);
+
   const handleChange = (patch: Partial<CardData>) => {
     setData((prev) => ({ ...prev, ...patch }));
     setStatusMsg('');
@@ -217,16 +238,41 @@ export function App() {
     return form.reportValidity();
   };
 
+  const handleEnableSound = () => {
+    setSoundEnabled(true);
+    void startAmbientMusic().then((started) => {
+      setBgmPlaying(started);
+    });
+  };
+
+  const handleToggleSound = () => {
+    if (soundEnabled && bgmPlaying) {
+      setSoundEnabled(false);
+      stopAmbientMusic();
+      setBgmPlaying(false);
+      return;
+    }
+    setSoundEnabled(true);
+    void startAmbientMusic().then((started) => {
+      setBgmPlaying(started);
+    });
+  };
+
   const handlePreview = () => {
     if (!validateForm()) return;
     setIsViewer(true);
     setCanReturnToEditor(true);
     setStage('front');
     setWishStatus('');
+    if (soundEnabled) {
+      void startAmbientMusic().then((started) => setBgmPlaying(started));
+    }
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   const handleBackToEditor = () => {
+    stopAmbientMusic();
+    setBgmPlaying(false);
     setStage('front');
     setWishStatus('');
     setIsViewer(false);
@@ -239,7 +285,10 @@ export function App() {
       setIsViewer(true);
       setCanReturnToEditor(true);
     }
-    if (soundEnabled) playOpenChime();
+    if (soundEnabled) {
+      void startAmbientMusic().then((started) => setBgmPlaying(started));
+      playOpenChime();
+    }
     setBurstKey((k) => k + 1);
     setStage('story');
   };
@@ -422,10 +471,12 @@ export function App() {
             stage={stage}
             burstKey={burstKey}
             soundEnabled={soundEnabled}
+            bgmPlaying={bgmPlaying}
             enable3dTilt={false}
             isSavingWish={isSavingWish}
             wishStatus={wishStatus}
-            onToggleSound={() => setSoundEnabled((s) => !s)}
+            onEnableSound={handleEnableSound}
+            onToggleSound={handleToggleSound}
             onOpenGift={handleOpenGift}
             onFinishStory={handleFinishStory}
             onReplay={handleReplay}
@@ -582,10 +633,12 @@ export function App() {
               stage={stage}
               burstKey={burstKey}
               soundEnabled={soundEnabled}
+              bgmPlaying={bgmPlaying}
               enable3dTilt={appMode === 'team' ? teamConfig.enable3dTilt : false}
               isSavingWish={isSavingWish}
               wishStatus={wishStatus}
-              onToggleSound={() => setSoundEnabled((s) => !s)}
+              onEnableSound={handleEnableSound}
+              onToggleSound={handleToggleSound}
               onOpenGift={handleOpenGift}
               onFinishStory={handleFinishStory}
               onReplay={handleReplay}

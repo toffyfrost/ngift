@@ -1,6 +1,6 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Download, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Download, Music2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import {
   COPY,
   DEMO_DATA,
@@ -18,9 +18,11 @@ interface GiftCardProps {
   stage: CardStage;
   burstKey: number;
   soundEnabled: boolean;
+  bgmPlaying: boolean;
   enable3dTilt?: boolean;
   isSavingWish: boolean;
   wishStatus: string;
+  onEnableSound: () => void;
   onToggleSound: () => void;
   onOpenGift: () => void;
   onFinishStory: () => void;
@@ -35,9 +37,11 @@ export function GiftCard({
   stage,
   burstKey,
   soundEnabled,
+  bgmPlaying,
   enable3dTilt = false,
   isSavingWish,
   wishStatus,
+  onEnableSound,
   onToggleSound,
   onOpenGift,
   onFinishStory,
@@ -66,6 +70,21 @@ export function GiftCard({
 
   const [storyIndex, setStoryIndex] = useState(0);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Play ambient motion video on the cover (respecting prefers-reduced-motion)
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      vid.pause();
+      return;
+    }
+    vid.play().catch(() => {
+      // Autoplay blocked by battery-saver mode; static glow remains visible
+    });
+  }, []);
 
   useEffect(() => {
     if (stage !== 'story') {
@@ -128,6 +147,21 @@ export function GiftCard({
           : 'relative isolate h-[min(86svh,790px)] min-h-[610px] w-[min(39vw,430px)] overflow-hidden rounded-[24px] text-center shadow-[0_26px_70px_rgba(0,0,0,0.55),0_0_0_1px_rgba(200,152,83,0.28)] transition-colors duration-500'
       }
     >
+      {/* Cinematic Pre-Open Motion Video Layer */}
+      <motion.video
+        ref={videoRef}
+        src="/intro-motion.mp4"
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+        animate={{ opacity: isOpened ? 0.3 : 0.85 }}
+        transition={{ duration: 1.2, ease: 'easeOut' }}
+        className="pointer-events-none absolute inset-0 -z-30 h-full w-full object-cover mix-blend-screen"
+      />
+
       {/* Background Gift Artwork */}
       <motion.div
         aria-hidden="true"
@@ -172,18 +206,33 @@ export function GiftCard({
         className="card-gold-frame absolute inset-[13px] z-20"
       />
 
-      {/* Sound On/Off Toggle */}
+      {/* Sound On/Off Pill Button */}
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           onToggleSound();
         }}
-        aria-label={soundEnabled ? copy.soundOnLabel : copy.soundOffLabel}
-        title={soundEnabled ? copy.soundOnLabel : copy.soundOffLabel}
-        className="absolute top-5 right-5 z-30 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#d3ac6c]/35 bg-[#081525]/70 text-[#f6d59c] backdrop-blur transition hover:border-[#f1cb94] hover:text-white"
+        aria-label={soundEnabled && bgmPlaying ? copy.soundOffLabel : copy.soundOnLabel}
+        title={soundEnabled && bgmPlaying ? copy.soundOffLabel : copy.soundOnLabel}
+        className="absolute top-5 right-5 z-30 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d3ac6c]/45 bg-[#081525]/75 px-3 py-1.5 text-[11px] font-medium text-[#f6d59c] backdrop-blur-md transition hover:border-[#f1cb94] hover:text-white"
       >
-        {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 opacity-60" />}
+        {soundEnabled && bgmPlaying ? (
+          <>
+            <Volume2 className="h-3.5 w-3.5 text-[#f6d59c]" />
+            <span>{copy.soundOffLabel}</span>
+          </>
+        ) : soundEnabled ? (
+          <>
+            <Volume2 className="h-3.5 w-3.5 text-[#f6d59c]/80" />
+            <span>{copy.soundOnLabel}</span>
+          </>
+        ) : (
+          <>
+            <VolumeX className="h-3.5 w-3.5 opacity-65" />
+            <span className="opacity-80">{copy.soundOnLabel}</span>
+          </>
+        )}
       </button>
 
       {/* Card Stages */}
@@ -251,18 +300,42 @@ export function GiftCard({
               </div>
             </motion.div>
 
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.96 }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenGift();
-              }}
-              className="btn-gold mt-auto mb-[max(5.5svh,34px)] min-w-[210px] cursor-pointer rounded-full px-7 py-3.5 text-[15px] font-semibold tracking-wide transition"
-            >
-              {copy.openBtn}
-            </motion.button>
+            <div className="mt-auto mb-[max(4.5svh,28px)] flex flex-col items-center gap-2.5">
+              {/* Sound Prompt Banner before opening */}
+              <AnimatePresence>
+                {!bgmPlaying && (
+                  <motion.button
+                    key="sound-prompt"
+                    type="button"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.45, delay: 0.25 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEnableSound();
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#f1cb94]/45 bg-[#081525]/75 px-3.5 py-1.5 text-xs font-medium text-[#ffe6b8] shadow-[0_6px_20px_rgba(0,0,0,0.45)] backdrop-blur-md transition hover:border-[#f1cb94] hover:bg-[#10243d]/85"
+                  >
+                    <Music2 className="h-3.5 w-3.5 animate-pulse text-[#f1cb94]" />
+                    <span>{copy.soundPrompt}</span>
+                  </motion.button>
+                )}
+              </AnimatePresence>
+
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenGift();
+                }}
+                className="btn-gold min-w-[210px] cursor-pointer rounded-full px-7 py-3.5 text-[15px] font-semibold tracking-wide transition"
+              >
+                {copy.openBtn}
+              </motion.button>
+            </div>
           </motion.div>
         )}
 

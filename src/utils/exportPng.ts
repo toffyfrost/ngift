@@ -1,3 +1,5 @@
+import { COPY, DEMO_DATA, MASCOT_ICONS, type CardData } from '../types/card';
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -8,7 +10,20 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function wrapLines(
+type SegmenterLike = new (
+  locale: string,
+  options?: { granularity?: string },
+) => { segment: (input: string) => Iterable<{ segment: string }> };
+
+function segmentText(value: string, granularity: 'grapheme' | 'word'): string[] {
+  const SegmenterCtor = (Intl as unknown as { Segmenter?: SegmenterLike }).Segmenter;
+  if (typeof SegmenterCtor === 'function') {
+    return Array.from(new SegmenterCtor('th', { granularity }).segment(value), (x) => x.segment);
+  }
+  return Array.from(value);
+}
+
+function wrapCoverLines(
   ctx: CanvasRenderingContext2D,
   text: string,
   size: number,
@@ -17,21 +32,7 @@ function wrapLines(
 ): string[] {
   ctx.font = `${weight} ${size}px "IBM Plex Sans Thai", sans-serif`;
   const rows: string[] = [''];
-  const SegmenterCtor = (
-    Intl as unknown as {
-      Segmenter?: new (
-        locale: string,
-        options?: { granularity: string },
-      ) => { segment: (input: string) => Iterable<{ segment: string }> };
-    }
-  ).Segmenter;
-
-  const segments =
-    typeof SegmenterCtor === 'function'
-      ? Array.from(new SegmenterCtor('th').segment(text), (part) => part.segment)
-      : Array.from(text);
-
-  for (const part of segments) {
+  for (const part of segmentText(text, 'grapheme')) {
     const current = rows[rows.length - 1];
     if (ctx.measureText(current + part).width > maxWidth && current.length > 0) {
       rows.push(part.trimStart());
@@ -42,10 +43,26 @@ function wrapLines(
   return rows;
 }
 
-export async function exportCardPng(recipient: string, company: string): Promise<void> {
+function downloadBlob(blob: Blob, filename: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+
+export async function exportCardCoverPng(data: CardData, artUrl: string): Promise<void> {
+  const demo = DEMO_DATA[data.lang];
+  const recipient = data.person.trim() || demo.person;
+  const company = data.org.trim() || demo.org;
+  const logoSrc = data.design.logo || '/ngift-logo.svg';
+  const logoScale = (data.design.logoSize || 100) / 100;
+
   const [gift, logo] = await Promise.all([
-    loadImage('/gift.webp'),
-    loadImage('/ngift-logo.svg'),
+    loadImage(artUrl),
+    loadImage(logoSrc),
     document.fonts.load('48px "Pinyon Script"', 'A gift for you'),
     document.fonts.load('500 24px "IBM Plex Sans Thai"', recipient),
     document.fonts.load('400 16px "IBM Plex Sans Thai"', company),
@@ -61,11 +78,9 @@ export async function exportCardPng(recipient: string, company: string): Promise
   g.fillStyle = '#040b17';
   g.fillRect(0, 0, 432, 720);
 
-  // Gift art
-  const artHeight = (432 * gift.height) / gift.width;
-  g.drawImage(gift, 0, 108, 432, artHeight);
+  const artHeight = (432 * gift.naturalHeight) / gift.naturalWidth;
+  g.drawImage(gift, 0, 108 + Math.max(0, logoScale - 1) * 35, 432, artHeight);
 
-  // Top & bottom vignette shade
   const shade = g.createLinearGradient(0, 0, 0, 720);
   shade.addColorStop(0, '#030a17');
   shade.addColorStop(0.17, '#030a17');
@@ -75,50 +90,44 @@ export async function exportCardPng(recipient: string, company: string): Promise
   g.fillStyle = shade;
   g.fillRect(0, 0, 432, 720);
 
-  // Subtle ambient stardust
   for (let i = 0; i < 85; i++) {
-    const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
-    const y = (Math.sin(i * 78.233) * 24634.6345) % 1;
-    const sx = Math.abs(x) * 432;
-    const sy = Math.abs(y) * 720;
-    const r = 0.6 + (i % 3) * 0.55;
+    const sx = (i * 137.52) % 432;
+    const sy = (i * i * 17.17) % 720;
+    const r = 0.6 + (i % 3) * 0.5;
     g.fillStyle = `rgba(255, 218, 145, ${0.25 + (i % 5) * 0.1})`;
     g.beginPath();
     g.arc(sx, sy, r, 0, Math.PI * 2);
     g.fill();
   }
 
-  // Gold hairline frame
   g.strokeStyle = 'rgba(211, 172, 108, 0.42)';
   g.lineWidth = 1;
   g.beginPath();
   g.roundRect(14, 14, 404, 692, 15);
   g.stroke();
 
-  // ngift logo centered at top
-  const logoWidth = 152;
-  const logoHeight = (logoWidth * logo.height) / logo.width;
-  g.drawImage(logo, (432 - logoWidth) / 2, 34, logoWidth, logoHeight);
+  const lw = 158 * logoScale;
+  const lh = (lw * logo.naturalHeight) / logo.naturalWidth;
+  const shift = Math.max(0, lh - 56);
+  g.drawImage(logo, 216 - lw / 2, 30 - shift * 0.17, lw, lh);
 
-  // Occasion script
   g.textAlign = 'center';
   g.fillStyle = '#ffe1ac';
-  g.font = '48px "Pinyon Script", Georgia, cursive';
-  g.fillText('A gift for you', 216, 128);
+  g.font = '49px "Pinyon Script", Georgia, cursive';
+  g.fillText('A gift for you', 216, 130 + shift * 0.83);
 
-  // Adaptive recipient & company typography
   let size = 24;
   let nameLines: string[] = [];
   let companyLines: string[] = [];
   do {
-    nameLines = wrapLines(g, recipient, size, 500, 360);
-    companyLines = wrapLines(g, company, Math.max(13, size - 7), 400, 360);
+    nameLines = wrapCoverLines(g, recipient, size, 500, 360);
+    companyLines = wrapCoverLines(g, company, Math.max(13, size - 7), 400, 360);
     if (nameLines.length * (size + 7) + companyLines.length * Math.max(19, size) <= 112) break;
     size--;
   } while (size >= 13);
 
   const lineHeight = Math.max(19, size);
-  let y = 192 - (nameLines.length * (size + 7) + companyLines.length * lineHeight) / 2;
+  let y = 192 + shift * 0.83 - (nameLines.length * (size + 7) + companyLines.length * lineHeight) / 2;
 
   g.fillStyle = '#fff5df';
   g.font = `500 ${size}px "IBM Plex Sans Thai", sans-serif`;
@@ -134,7 +143,6 @@ export async function exportCardPng(recipient: string, company: string): Promise
     g.fillText(line, 216, y, 360);
   }
 
-  // Footer
   g.font = '38px "Pinyon Script", Georgia, cursive';
   g.fillStyle = '#ffe1ac';
   g.fillText('Happy New Year 2027', 216, 668, 350);
@@ -143,11 +151,169 @@ export async function exportCardPng(recipient: string, company: string): Promise
   if (!blob) throw new Error('Failed to render PNG blob');
 
   const safeName = recipient.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim() || 'card';
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `ngift-2027-${safeName}.png`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  downloadBlob(blob, `ngift-2027-${safeName}.png`);
+}
+
+export async function exportGreetingWishPng(data: CardData, artUrl: string): Promise<void> {
+  const copy = COPY[data.lang];
+  const demo = DEMO_DATA[data.lang];
+  const name = data.person.trim() || demo.person;
+  const org = data.org.trim() || demo.org;
+  const rep = data.rep.trim() || demo.rep;
+  const text =
+    data.greetingMode === 'custom' && data.customMessage.trim()
+      ? data.customMessage.trim()
+      : copy.defaultGreeting;
+  const closing = copy.signOff;
+  const logoSrc = data.design.logo || '/ngift-logo.svg';
+  const logoScale = (data.design.logoSize || 100) / 100;
+  const mascot = MASCOT_ICONS[data.design.icon] || '';
+
+  const [gift, logo] = await Promise.all([
+    loadImage(artUrl),
+    loadImage(logoSrc),
+    document.fonts.load('48px "Pinyon Script"', 'Happy New Year'),
+    document.fonts.load('500 96px "Cormorant Garamond"', '2027'),
+    document.fonts.load('400 18px "IBM Plex Sans Thai"', org + text + closing),
+    document.fonts.load('500 22px "IBM Plex Sans Thai"', name + rep),
+  ]);
+
+  const out = document.createElement('canvas');
+  const g = out.getContext('2d');
+  if (!g) throw new Error('Canvas 2D context unavailable');
+
+  interface RowItem {
+    line: string;
+    font: string;
+    color: string;
+    step: number;
+    gap: number;
+  }
+  const rows: RowItem[] = [];
+
+  const addBlock = (
+    value: string,
+    size: number,
+    weight: number,
+    color: string,
+    step: number,
+    initialGap: number,
+  ) => {
+    const font = `${weight} ${size}px "IBM Plex Sans Thai", sans-serif`;
+    g.font = font;
+    let gap = initialGap;
+
+    for (const paragraph of value.split('\n')) {
+      let line = '';
+      const push = () => {
+        rows.push({ line, font, color, step, gap });
+        gap = 0;
+        line = '';
+      };
+
+      for (const word of segmentText(paragraph, 'word')) {
+        if (line && g.measureText(line + word).width > 354) {
+          push();
+          if (!word.trim()) continue;
+        }
+        if (g.measureText(word).width <= 354) {
+          line += word;
+        } else {
+          for (const ch of segmentText(word, 'grapheme')) {
+            if (line && g.measureText(line + ch).width > 354) push();
+            line += ch;
+          }
+        }
+      }
+      push();
+    }
+  };
+
+  addBlock(name, 23, 500, '#fff3da', 34, 0);
+  addBlock(org, 16, 400, '#d5dfeb', 24, 3);
+  addBlock(text, 18, 400, '#fff7eb', 30, 24);
+  addBlock(closing, 15, 400, '#c4d1e0', 23, 23);
+  addBlock(rep, 22, 500, '#ffd08c', 32, 4);
+
+  const lw = 142 * logoScale;
+  const lh = (lw * logo.naturalHeight) / logo.naturalWidth;
+  const pad = Math.max(0, lh - 48);
+  const extra = mascot ? 58 : 0;
+  const contentHeight = rows.reduce((sum, r) => sum + r.step + r.gap, 0);
+  const h = Math.max(720, 334 + extra + contentHeight) + pad;
+  const scale = Math.min(2.5, Math.floor((8000 / h) * 100) / 100);
+
+  out.width = Math.round(432 * scale);
+  out.height = Math.round(h * scale);
+  g.scale(scale, scale);
+
+  g.fillStyle = '#040b17';
+  g.fillRect(0, 0, 432, h);
+
+  const artH = (530 * gift.naturalHeight) / gift.naturalWidth;
+  g.globalAlpha = 0.14;
+  g.drawImage(gift, -49, (h - artH) / 2, 530, artH);
+  g.globalAlpha = 1;
+
+  const shade = g.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, '#030a17');
+  shade.addColorStop(0.5, '#102a4555');
+  shade.addColorStop(1, '#030a17');
+  g.fillStyle = shade;
+  g.fillRect(0, 0, 432, h);
+
+  for (let n = 1; n < 150; n++) {
+    const x = (n * 137.52) % 432;
+    g.fillStyle = x < 36 || x > 396 ? '#f3be7388' : '#f3be7333';
+    g.beginPath();
+    g.arc(x, (n * n * 17.17) % h, 0.35 + (n % 4) * 0.22, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  g.strokeStyle = '#d3ac6c88';
+  g.lineWidth = 1;
+  g.beginPath();
+  g.roundRect(14, 14, 404, h - 28, 15);
+  g.stroke();
+
+  g.textAlign = 'center';
+  g.fillStyle = '#ffe1ac';
+  g.font = '48px "Pinyon Script", Georgia, cursive';
+  g.fillText('Happy New Year', 216, 89, 345);
+
+  const gold = g.createLinearGradient(0, 110, 0, 188);
+  gold.addColorStop(0, '#c79249');
+  gold.addColorStop(0.5, '#fff4c9');
+  gold.addColorStop(1, '#e0a34e');
+  g.fillStyle = gold;
+  g.font = '500 94px "Cormorant Garamond", Georgia, serif';
+  g.fillText('2027', 216, 169);
+
+  g.fillStyle = '#ecc386';
+  g.font = '15px serif';
+  g.fillText('✦', 216, 210);
+  g.fillRect(129, 204, 70, 0.6);
+  g.fillRect(233, 204, 70, 0.6);
+
+  if (mascot) {
+    g.font = '44px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+    g.fillText(mascot, 216, 265);
+  }
+
+  let y = 232 + extra + (h - pad - 334 - extra - contentHeight) / 2;
+  for (const r of rows) {
+    y += r.gap;
+    g.font = r.font;
+    g.fillStyle = r.color;
+    g.fillText(r.line, 216, y + r.step * 0.7, 356);
+    y += r.step;
+  }
+
+  g.drawImage(logo, 216 - lw / 2, h - 30 - lh, lw, lh);
+
+  const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Failed to render PNG blob');
+
+  const safeName = name.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim() || 'wishes';
+  downloadBlob(blob, `ngift-Wishes-2027-${data.lang}-${safeName}.png`);
 }

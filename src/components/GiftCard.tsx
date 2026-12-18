@@ -1,36 +1,52 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { RotateCcw } from 'lucide-react';
-import { COPY, DEMO_DATA, type CardData, type CardStage } from '../types/card';
-import { NgiftLogo } from './NgiftLogo';
+import { Download, RotateCcw } from 'lucide-react';
+import { COPY, DEMO_DATA, MASCOT_ICONS, type CardData, type CardStage } from '../types/card';
 import { StarfieldCanvas } from './StarfieldCanvas';
 
 interface GiftCardProps {
   data: CardData;
+  artUrl: string;
   isViewer: boolean;
   stage: CardStage;
   burstKey: number;
+  isSavingWish: boolean;
+  wishStatus: string;
   onOpenGift: () => void;
   onFinishStory: () => void;
   onReplay: () => void;
+  onSaveWish: () => void;
 }
 
 export function GiftCard({
   data,
+  artUrl,
   isViewer,
   stage,
   burstKey,
+  isSavingWish,
+  wishStatus,
   onOpenGift,
   onFinishStory,
   onReplay,
+  onSaveWish,
 }: GiftCardProps) {
   const copy = COPY[data.lang];
   const demo = DEMO_DATA[data.lang];
   const displayName = data.person.trim() || demo.person;
   const displayOrg = data.org.trim() || demo.org;
   const displayRep = data.rep.trim() || demo.rep;
-  const displayGreeting = data.customMessage.trim() || copy.defaultGreeting;
+  const displayGreeting =
+    data.greetingMode === 'custom' && data.customMessage.trim()
+      ? data.customMessage.trim()
+      : copy.defaultGreeting;
   const isLongHeader = displayName.length + displayOrg.length > 50;
+
+  const logoSrc = data.design.logo || '/ngift-logo.svg';
+  const logoScale = (data.design.logoSize || 100) / 100;
+  const frontLogoWidth = Math.round(158 * logoScale);
+  const endLogoWidth = Math.round(142 * logoScale);
+  const mascot = MASCOT_ICONS[data.design.icon] || '';
 
   const [storyIndex, setStoryIndex] = useState(0);
 
@@ -74,11 +90,11 @@ export function GiftCard({
       {/* Background Gift Artwork */}
       <motion.div
         aria-hidden="true"
-        className="gift-art-mask absolute inset-0 -z-20 bg-cover bg-no-repeat"
+        className="gift-art-mask absolute inset-0 -z-20 bg-no-repeat"
         style={{
-          backgroundImage: 'url(/gift.webp)',
-          backgroundPosition: 'center 58%',
-          backgroundSize: '100% auto',
+          backgroundImage: `url("${artUrl}")`,
+          backgroundPosition: 'center calc(50% + 42px)',
+          backgroundSize: isOpened ? '100% auto' : 'min(100%, 59svh) auto',
         }}
         animate={{
           opacity: isOpened ? 0.14 : 1,
@@ -132,9 +148,15 @@ export function GiftCard({
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
-              className="mt-[clamp(28px,5svh,52px)]"
+              className="mt-[clamp(28px,5svh,52px)] flex max-w-[92%] justify-center"
             >
-              <NgiftLogo className="h-9 w-auto sm:h-10" />
+              <img
+                src={logoSrc}
+                alt={data.design.logo ? 'Sender logo' : 'ngift'}
+                draggable={false}
+                style={{ width: `${frontLogoWidth}px` }}
+                className="h-auto max-w-full select-none object-contain"
+              />
             </motion.div>
 
             <motion.div
@@ -142,7 +164,7 @@ export function GiftCard({
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.1 }}
               className={`font-script text-[#ffe1ac] drop-shadow-[0_2px_20px_rgba(247,190,116,0.3)] ${
-                isLongHeader ? 'my-2 text-[36px]' : 'my-3 text-[clamp(40px,5.8svh,56px)]'
+                isLongHeader ? 'my-2 text-[36px]' : 'my-2.5 text-[clamp(38px,5.6svh,54px)]'
               } leading-tight`}
             >
               {copy.occasionFront}
@@ -155,14 +177,14 @@ export function GiftCard({
               className="max-w-full"
             >
               <div
-                className={`font-medium leading-snug text-[#fff5df] [text-wrap:balance] ${
+                className={`font-medium leading-snug text-[#fff5df] drop-shadow-[0_1px_10px_rgba(2,9,20,0.9)] [text-wrap:balance] ${
                   isLongHeader ? 'text-lg' : 'text-[clamp(20px,3svh,27px)]'
                 }`}
               >
                 {displayName}
               </div>
               <div
-                className={`mt-1.5 text-[#d5deeb] [text-wrap:balance] ${
+                className={`mt-1.5 text-[#d5deeb] drop-shadow-[0_1px_10px_rgba(2,9,20,0.9)] [text-wrap:balance] ${
                   isLongHeader ? 'text-sm' : 'text-[15px]'
                 }`}
               >
@@ -228,18 +250,18 @@ export function GiftCard({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-0 z-10 flex flex-col items-center justify-safe-center overflow-y-auto px-[8%] py-9"
+            className="absolute inset-0 z-10 flex flex-col items-center overflow-y-auto px-[8%] py-10"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 40%, rgba(16,36,59,0.52), rgba(2,8,20,0.82))',
+                'radial-gradient(ellipse at 50% 40%, rgba(16,36,59,0.52), rgba(2,8,20,0.84))',
             }}
           >
             <div className="my-auto flex w-full flex-col items-center">
-              <div className="font-script whitespace-nowrap text-[clamp(38px,6svh,56px)] leading-tight text-[#ffe1ac] drop-shadow-[0_2px_20px_rgba(247,190,116,0.3)]">
+              <div className="font-script whitespace-nowrap text-[clamp(38px,6svh,54px)] leading-tight text-[#ffe1ac] drop-shadow-[0_2px_20px_rgba(247,190,116,0.3)]">
                 {copy.occasionEnd}
               </div>
 
-              <div className="font-display text-gold-metallic -mt-1 mb-2 text-[clamp(84px,14svh,132px)] leading-[0.9] font-medium tracking-[-0.04em] [font-variant-numeric:lining-nums]">
+              <div className="font-display text-gold-metallic -mt-1 mb-2 text-[clamp(84px,14svh,128px)] leading-[0.9] font-medium tracking-[-0.04em] [font-variant-numeric:lining-nums]">
                 2027
               </div>
 
@@ -253,7 +275,19 @@ export function GiftCard({
                 <span className="h-px w-16 bg-gradient-to-l from-transparent to-[#cba46c]" />
               </div>
 
-              <div className="mt-2 text-[clamp(20px,2.8svh,26px)] font-medium leading-snug text-[#fff5df] [text-wrap:balance]">
+              {/* Animated Mascot Emoji */}
+              {mascot && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.2, y: 14, rotate: -18 }}
+                  animate={{ opacity: 1, scale: 1, y: 0, rotate: 0 }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 16, delay: 0.25 }}
+                  className="mb-2 text-[44px] leading-snug"
+                >
+                  {mascot}
+                </motion.div>
+              )}
+
+              <div className="mt-1 text-[clamp(20px,2.8svh,26px)] font-medium leading-snug text-[#fff5df] [text-wrap:balance]">
                 {displayName}
               </div>
               <div className="mt-1 text-[15px] text-[#d5deeb] [text-wrap:balance]">
@@ -269,14 +303,39 @@ export function GiftCard({
                 {displayRep}
               </strong>
 
-              <div className="mt-5">
-                <NgiftLogo className="h-8 w-auto opacity-95" />
+              <div className="mt-4 flex max-w-[92%] justify-center">
+                <img
+                  src={logoSrc}
+                  alt={data.design.logo ? 'Sender logo' : 'ngift'}
+                  draggable={false}
+                  style={{ width: `${endLogoWidth}px` }}
+                  className="h-auto max-w-full select-none object-contain opacity-95"
+                />
               </div>
+
+              {/* Save Greeting PNG Button */}
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.96 }}
+                disabled={isSavingWish}
+                onClick={onSaveWish}
+                className="btn-gold mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold transition disabled:cursor-wait disabled:opacity-60"
+              >
+                <Download className="h-4 w-4" />
+                {isSavingWish ? copy.savingPngBtn : copy.saveWishBtn}
+              </motion.button>
+
+              {wishStatus && (
+                <div role="status" className="mt-2 text-xs text-[#ffe1a4]">
+                  {wishStatus}
+                </div>
+              )}
 
               <button
                 type="button"
                 onClick={onReplay}
-                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] text-[#bbc6d4] transition hover:text-[#fff2d2]"
+                className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] text-[#bbc6d4] transition hover:text-[#fff2d2]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 {copy.replayBtn}

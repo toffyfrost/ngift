@@ -1,4 +1,11 @@
-import { COPY, FIELD_LIMITS, type CardData, type CardLanguage } from '../types/card';
+import {
+  COPY,
+  DEFAULT_DESIGN,
+  FIELD_LIMITS,
+  type CardData,
+  type CardDesign,
+  type CardLanguage,
+} from '../types/card';
 
 interface EncodedPayloadV2 {
   p: string;
@@ -6,6 +13,7 @@ interface EncodedPayloadV2 {
   r: string;
   l?: CardLanguage;
   m?: string;
+  d?: [number, number, number, number]; // [hand, box, icon, logoSize]
 }
 
 function toBase64Url(str: string): string {
@@ -25,16 +33,123 @@ function fromBase64Url(token: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function encodeGiftLink(data: CardData): string {
+function sanitizeDesign(raw: Partial<CardDesign> | undefined): CardDesign {
+  const hand =
+    typeof raw?.hand === 'number' && Number.isInteger(raw.hand) && raw.hand >= 0 && raw.hand <= 5
+      ? raw.hand
+      : 0;
+  const box =
+    typeof raw?.box === 'number' && Number.isInteger(raw.box) && raw.box >= 0 && raw.box <= 7
+      ? raw.box
+      : 0;
+  const icon =
+    typeof raw?.icon === 'number' && Number.isInteger(raw.icon) && raw.icon >= 0 && raw.icon <= 10
+      ? raw.icon
+      : 0;
+  const logoSize =
+    typeof raw?.logoSize === 'number' &&
+    Number.isInteger(raw.logoSize) &&
+    raw.logoSize >= 50 &&
+    raw.logoSize <= 200
+      ? raw.logoSize
+      : 100;
+  const logo =
+    typeof raw?.logo === 'string' &&
+    raw.logo.length <= 125_000 &&
+    /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(raw.logo)
+      ? raw.logo
+      : '';
+  return { hand, box, icon, logo, logoSize };
+}
+
+export function encodeGiftHashLink(data: CardData): string {
+  const { hand, box, icon, logoSize } = data.design;
+  const hasDesign = hand !== 0 || box !== 0 || icon !== 0 || logoSize !== 100;
+  const customMessage = data.greetingMode === 'custom' ? data.customMessage.trim() : '';
+
   const payload: EncodedPayloadV2 = {
     p: data.person.trim(),
     o: data.org.trim(),
     r: data.rep.trim(),
     ...(data.lang !== 'th' ? { l: data.lang } : {}),
-    ...(data.customMessage.trim() ? { m: data.customMessage.trim() } : {}),
+    ...(customMessage ? { m: customMessage } : {}),
+    ...(hasDesign ? { d: [hand, box, icon, logoSize] } : {}),
   };
-  const base = window.location.href.split('#')[0];
+
+  const base = `${window.location.origin}${window.location.pathname}`;
   return `${base}#gift=${toBase64Url(JSON.stringify(payload))}`;
+}
+
+export async function createShareLink(data: CardData): Promise<{ url: string; isShort: boolean }> {
+  const cleanPayload = {
+    person: data.person.trim(),
+    org: data.org.trim(),
+    rep: data.rep.trim(),
+    lang: data.lang,
+    greetingMode: data.greetingMode,
+    customMessage: data.greetingMode === 'custom' ? data.customMessage.trim() : '',
+    design: data.design,
+  };
+
+  try {
+    const res = await fetch('/api/gift', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cleanPayload),
+    });
+    if (res.ok) {
+      const json = (await res.json()) as { id?: string };
+      if (json.id && /^[a-zA-Z0-9_-]{10,24}$/.test(json.id)) {
+        return {
+          url: `${window.location.origin}/?g=${json.id}`,
+          isShort: true,
+        };
+      }
+    }
+  } catch {
+    // Fallback to client-side hash link when running locally without Netlify Functions
+  }
+
+  return {
+    url: encodeGiftHashLink(data),
+    isShort: false,
+  };
+}
+
+export async function fetchShortCard(id: string): Promise<CardData | null> {
+  try {
+    const res = await fetch(`/api/gift?id=${encodeURIComponent(id)}`);
+    if (!res.ok) return null;
+    const raw = (await res.json()) as Partial<CardData>;
+    if (
+      typeof raw.person !== 'string' ||
+      typeof raw.org !== 'string' ||
+      typeof raw.rep !== 'string' ||
+      !raw.person.trim() ||
+      !raw.org.trim() ||
+      !raw.rep.trim()
+    ) {
+      return null;
+    }
+
+    const lang: CardLanguage = raw.lang === 'en' ? 'en' : 'th';
+    const customMessage =
+      typeof raw.customMessage === 'string' && raw.customMessage.length <= FIELD_LIMITS.customMessage
+        ? raw.customMessage.trim()
+        : '';
+
+    return {
+      person: raw.person.trim().slice(0, FIELD_LIMITS.person),
+      org: raw.org.trim().slice(0, FIELD_LIMITS.org),
+      rep: raw.rep.trim().slice(0, FIELD_LIMITS.rep),
+      lang,
+      greetingMode: customMessage ? 'custom' : 'standard',
+      customMessage,
+      design: sanitizeDesign(raw.design),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function decodeGiftHash(hash: string): CardData | null {
@@ -43,7 +158,7 @@ export function decodeGiftHash(hash: string): CardData | null {
     const raw = JSON.parse(fromBase64Url(hash.slice(6))) as unknown;
 
     // Backward-compatible v1 array format: [person, org, rep]
-    if (Array.isArray(raw) && raw.length === 3) {
+    if (Array.isArray(raw) && raw.length >= 3) {
       const [p, o, r] = raw;
       if (
         typeof p === 'string' &&
@@ -56,7 +171,17 @@ export function decodeGiftHash(hash: string): CardData | null {
         o.length <= FIELD_LIMITS.org &&
         r.length <= FIELD_LIMITS.rep
       ) {
-        return { person: p.trim(), org: o.trim(), rep: r.trim(), lang: 'th', customMessage: '' };
+        const lang: CardLanguage = raw[3] === 'en' ? 'en' : 'th';
+        const customMessage = typeof raw[4] === 'string' ? raw[4].trim().slice(0, FIELD_LIMITS.customMessage) : '';
+        return {
+          person: p.trim(),
+          org: o.trim(),
+          rep: r.trim(),
+          lang,
+          greetingMode: customMessage ? 'custom' : 'standard',
+          customMessage,
+          design: { ...DEFAULT_DESIGN },
+        };
       }
       return null;
     }
@@ -78,12 +203,17 @@ export function decodeGiftHash(hash: string): CardData | null {
         const lang: CardLanguage = obj.l === 'en' ? 'en' : 'th';
         const customMessage =
           typeof obj.m === 'string' && obj.m.length <= FIELD_LIMITS.customMessage ? obj.m.trim() : '';
+        const d = Array.isArray(obj.d) ? obj.d : undefined;
         return {
           person: obj.p.trim(),
           org: obj.o.trim(),
           rep: obj.r.trim(),
           lang,
+          greetingMode: customMessage ? 'custom' : 'standard',
           customMessage,
+          design: sanitizeDesign(
+            d ? { hand: d[0], box: d[1], icon: d[2], logoSize: d[3] } : undefined,
+          ),
         };
       }
     }

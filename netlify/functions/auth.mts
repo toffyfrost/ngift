@@ -171,7 +171,7 @@ export default async (req: Request): Promise<Response> => {
         };
 
         await otpStore.set(`otp:${email}`, JSON.stringify(pending));
-        const emailResult = await sendOtpEmail(email, name, otpCode);
+        const emailResult = await sendOtpEmail(email, name, otpCode, new URL(req.url).origin);
 
         return new Response(
           JSON.stringify({
@@ -205,7 +205,7 @@ export default async (req: Request): Promise<Response> => {
         pending.expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
 
         await otpStore.set(`otp:${email}`, JSON.stringify(pending));
-        const emailResult = await sendOtpEmail(email, pending.name, otpCode);
+        const emailResult = await sendOtpEmail(email, pending.name, otpCode, new URL(req.url).origin);
 
         return new Response(
           JSON.stringify({

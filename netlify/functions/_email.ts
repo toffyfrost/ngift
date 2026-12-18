@@ -117,12 +117,16 @@ export async function sendOtpEmail(
   to: string,
   name: string,
   otp: string,
+  originUrl: string,
 ): Promise<EmailResult> {
   const safeName = name.replace(/[<>&"]/g, '');
+  const logoUrl = `${originUrl.replace(/\/+$/, '')}/ngift-logo-email.png`;
   const html = `<!doctype html><html lang="th"><head><meta charset="UTF-8" /></head><body style="margin:0;padding:0;background:#040b17;">
   <div style="margin:0;padding:32px 16px;background:#040b17;font-family:'Segoe UI',Arial,sans-serif;color:#f5efe6;">
     <div style="max-width:520px;margin:0 auto;background:#09172b;border:1px solid rgba(211,172,108,0.4);border-radius:20px;padding:32px;text-align:center;">
-      <div style="font-size:26px;font-weight:700;letter-spacing:1px;color:#f1cb94;margin-bottom:8px;">ngift</div>
+      <div style="margin-bottom:10px;text-align:center;">
+        <img src="${logoUrl}" alt="ngift" width="156" height="52" style="display:inline-block;max-width:156px;height:auto;border:0;outline:none;text-decoration:none;" />
+      </div>
       <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#9eb1c8;margin-bottom:24px;">Team Workspace Verification</div>
       <p style="font-size:16px;line-height:1.6;color:#fff5df;margin:0 0 12px;">สวัสดีคุณ ${safeName}</p>
       <p style="font-size:14px;line-height:1.7;color:#c9d6e6;margin:0 0 24px;">
@@ -151,12 +155,16 @@ export async function sendWelcomeEmail(
 ): Promise<EmailResult> {
   const safeName = name.replace(/[<>&"]/g, '');
   const safeTeam = teamName.replace(/[<>&"]/g, '');
-  const teamUrl = `${originUrl.replace(/\/+$/, '')}/team`;
+  const baseOrigin = originUrl.replace(/\/+$/, '');
+  const teamUrl = `${baseOrigin}/team`;
+  const logoUrl = `${baseOrigin}/ngift-logo-email.png`;
 
   const html = `<!doctype html><html lang="th"><head><meta charset="UTF-8" /></head><body style="margin:0;padding:0;background:#040b17;">
   <div style="margin:0;padding:32px 16px;background:#040b17;font-family:'Segoe UI',Arial,sans-serif;color:#f5efe6;">
     <div style="max-width:540px;margin:0 auto;background:#09172b;border:1px solid rgba(211,172,108,0.45);border-radius:20px;padding:36px 32px;text-align:center;">
-      <div style="font-size:28px;font-weight:700;letter-spacing:1px;color:#f1cb94;margin-bottom:6px;">ngift</div>
+      <div style="margin-bottom:10px;text-align:center;">
+        <img src="${logoUrl}" alt="ngift" width="162" height="54" style="display:inline-block;max-width:162px;height:auto;border:0;outline:none;text-decoration:none;" />
+      </div>
       <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#9eb1c8;margin-bottom:24px;">Welcome to ngift Team</div>
       <h1 style="font-size:22px;color:#fff5df;margin:0 0 12px;">ขอบคุณที่สมัครสมาชิกครับ คุณ${safeName}</h1>
       <div style="font-size:16px;color:#f1cb94;margin:0 0 16px;letter-spacing:8px;">&#10022; &#10022; &#10022;</div>

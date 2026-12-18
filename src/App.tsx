@@ -1,35 +1,61 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CardEditor } from './components/CardEditor';
 import { GiftCard } from './components/GiftCard';
-import { COPY, DEFAULT_DESIGN, type CardData, type CardDesign, type CardStage } from './types/card';
+import {
+  COPY,
+  DEFAULT_DESIGN,
+  OCCASION_THEMES,
+  type CardData,
+  type CardDesign,
+  type CardStage,
+  type SentCardRecord,
+} from './types/card';
 import { createShareLink, decodeGiftHash, fetchShortCard, shareViaLine } from './utils/codec';
 import { renderDesignArt } from './utils/designArt';
 import { exportCardCoverPng, exportGreetingWishPng } from './utils/exportPng';
+import { playOpenChime, playRevealChord } from './utils/sound';
+import {
+  addRecentCard,
+  clearBrandKit,
+  clearRecentCards,
+  loadBrandKit,
+  loadRecentCards,
+  saveBrandKit,
+} from './utils/storage';
 
-const INITIAL_DATA: CardData = {
-  person: '',
-  org: '',
-  rep: '',
-  lang: 'th',
-  greetingMode: 'standard',
-  customMessage: '',
-  design: { ...DEFAULT_DESIGN },
-};
+function buildInitialData(): CardData {
+  const saved = loadBrandKit();
+  return {
+    person: '',
+    org: '',
+    rep: saved?.rep ?? '',
+    lang: 'th',
+    occasion: saved?.occasion ?? 'newyear2027',
+    greetingMode: saved?.greetingMode ?? 'standard',
+    customMessage: saved?.customMessage ?? '',
+    design: saved?.design ? { ...DEFAULT_DESIGN, ...saved.design } : { ...DEFAULT_DESIGN },
+  };
+}
 
 export function App() {
-  const [data, setData] = useState<CardData>(INITIAL_DATA);
+  const [data, setData] = useState<CardData>(() => buildInitialData());
   const [artUrl, setArtUrl] = useState<string>('/gift.webp');
   const [isViewer, setIsViewer] = useState(false);
   const [isLoadingCard, setIsLoadingCard] = useState(false);
   const [canReturnToEditor, setCanReturnToEditor] = useState(false);
   const [stage, setStage] = useState<CardStage>('front');
   const [burstKey, setBurstKey] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [statusMsg, setStatusMsg] = useState('');
   const [manualUrl, setManualUrl] = useState('');
   const [isCreatingLink, setIsCreatingLink] = useState(false);
   const [isSavingPng, setIsSavingPng] = useState(false);
   const [isSavingWish, setIsSavingWish] = useState(false);
   const [wishStatus, setWishStatus] = useState('');
+  const [hasBrandKit, setHasBrandKit] = useState(() => Boolean(loadBrandKit()));
+  const [recentCards, setRecentCards] = useState<SentCardRecord[]>(() => loadRecentCards());
+
+  const theme = OCCASION_THEMES[data.occasion];
 
   // Re-render custom hand/glove & gift box artwork whenever design changes
   useEffect(() => {
@@ -112,6 +138,18 @@ export function App() {
     setManualUrl('');
   };
 
+  const handleSaveBrandKit = () => {
+    saveBrandKit(data);
+    setHasBrandKit(true);
+    setStatusMsg(COPY[data.lang].presetSavedMsg);
+  };
+
+  const handleClearBrandKit = () => {
+    clearBrandKit();
+    setHasBrandKit(false);
+    setStatusMsg(COPY[data.lang].presetClearedMsg);
+  };
+
   const validateForm = (): boolean => {
     const form = document.getElementById('card-editor-form') as HTMLFormElement | null;
     if (!form) return true;
@@ -140,18 +178,30 @@ export function App() {
       setIsViewer(true);
       setCanReturnToEditor(true);
     }
+    if (soundEnabled) playOpenChime();
     setBurstKey((k) => k + 1);
     setStage('story');
   };
 
   const handleFinishStory = useCallback(() => {
+    if (soundEnabled) playRevealChord();
     setBurstKey((k) => k + 1);
     setStage('reveal');
-  }, []);
+  }, [soundEnabled]);
 
   const handleReplay = () => {
     setWishStatus('');
     setStage('front');
+  };
+
+  const recordRecent = (url: string) => {
+    const updated = addRecentCard({
+      person: data.person.trim(),
+      org: data.org.trim(),
+      occasion: data.occasion,
+      url,
+    });
+    setRecentCards(updated);
   };
 
   const handleCopyLink = async () => {
@@ -160,6 +210,7 @@ export function App() {
     setStatusMsg(COPY[data.lang].creatingLinkMsg);
     try {
       const { url, isShort } = await createShareLink(data);
+      recordRecent(url);
       try {
         await navigator.clipboard.writeText(url);
         setStatusMsg(isShort ? COPY[data.lang].copiedShortMsg : COPY[data.lang].copiedHashMsg);
@@ -171,6 +222,20 @@ export function App() {
     } finally {
       setIsCreatingLink(false);
     }
+  };
+
+  const handleCopyRecentUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatusMsg(COPY[data.lang].copiedShortMsg);
+    } catch {
+      setManualUrl(url);
+    }
+  };
+
+  const handleClearRecentCards = () => {
+    clearRecentCards();
+    setRecentCards([]);
   };
 
   const handleShareLine = async () => {
@@ -185,9 +250,10 @@ export function App() {
     setStatusMsg(COPY[data.lang].creatingLinkMsg);
     try {
       const { url } = await createShareLink(data);
+      recordRecent(url);
       setManualUrl(url);
       if (isMobile) {
-        shareViaLine(url, data.lang);
+        shareViaLine(url, data.lang, data.occasion);
       } else {
         setStatusMsg(COPY[data.lang].lineDesktopMsg);
         if (popup) {
@@ -195,7 +261,7 @@ export function App() {
             `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}`,
           );
         } else {
-          shareViaLine(url, data.lang);
+          shareViaLine(url, data.lang, data.occasion);
         }
       }
     } catch {
@@ -245,10 +311,11 @@ export function App() {
 
   return (
     <main
+      style={!isViewer ? { background: theme.studioGlow } : undefined}
       className={
         isViewer
           ? 'flex min-h-dvh items-center justify-center bg-[#020710] p-0'
-          : 'bg-midnight-studio flex min-h-svh flex-col items-center justify-center gap-10 px-[6%] py-8 md:flex-row md:items-start md:gap-[clamp(28px,6vw,96px)] md:px-[5%] md:py-10'
+          : 'flex min-h-svh flex-col items-center justify-center gap-10 px-[6%] py-8 transition-all duration-500 md:flex-row md:items-start md:gap-[clamp(28px,6vw,96px)] md:px-[5%] md:py-10'
       }
     >
       {!isViewer && (
@@ -258,9 +325,17 @@ export function App() {
           manualUrl={manualUrl}
           isCreatingLink={isCreatingLink}
           isSavingPng={isSavingPng}
+          hasBrandKit={hasBrandKit}
+          recentCards={recentCards}
           onChange={handleChange}
           onDesignChange={handleDesignChange}
           onStatusMsg={setStatusMsg}
+          onSaveBrandKit={handleSaveBrandKit}
+          onClearBrandKit={handleClearBrandKit}
+          onCopyRecentUrl={(url) => {
+            void handleCopyRecentUrl(url);
+          }}
+          onClearRecentCards={handleClearRecentCards}
           onPreview={handlePreview}
           onCopyLink={() => {
             void handleCopyLink();
@@ -285,8 +360,10 @@ export function App() {
           isViewer={isViewer}
           stage={stage}
           burstKey={burstKey}
+          soundEnabled={soundEnabled}
           isSavingWish={isSavingWish}
           wishStatus={wishStatus}
+          onToggleSound={() => setSoundEnabled((s) => !s)}
           onOpenGift={handleOpenGift}
           onFinishStory={handleFinishStory}
           onReplay={handleReplay}

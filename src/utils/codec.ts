@@ -1,10 +1,12 @@
 import {
-  COPY,
   DEFAULT_DESIGN,
   FIELD_LIMITS,
+  OCCASION_LIST,
+  OCCASION_THEMES,
   type CardData,
   type CardDesign,
   type CardLanguage,
+  type CardOccasion,
 } from '../types/card';
 
 interface EncodedPayloadV2 {
@@ -12,6 +14,7 @@ interface EncodedPayloadV2 {
   o: string;
   r: string;
   l?: CardLanguage;
+  t?: CardOccasion;
   m?: string;
   d?: [number, number, number, number]; // [hand, box, icon, logoSize]
 }
@@ -31,6 +34,13 @@ function fromBase64Url(token: string): string {
   const binary = atob(padded);
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
   return new TextDecoder().decode(bytes);
+}
+
+function sanitizeOccasion(raw: unknown): CardOccasion {
+  if (typeof raw === 'string' && (OCCASION_LIST as readonly string[]).includes(raw)) {
+    return raw as CardOccasion;
+  }
+  return 'newyear2027';
 }
 
 function sanitizeDesign(raw: Partial<CardDesign> | undefined): CardDesign {
@@ -72,6 +82,7 @@ export function encodeGiftHashLink(data: CardData): string {
     o: data.org.trim(),
     r: data.rep.trim(),
     ...(data.lang !== 'th' ? { l: data.lang } : {}),
+    ...(data.occasion !== 'newyear2027' ? { t: data.occasion } : {}),
     ...(customMessage ? { m: customMessage } : {}),
     ...(hasDesign ? { d: [hand, box, icon, logoSize] } : {}),
   };
@@ -86,6 +97,7 @@ export async function createShareLink(data: CardData): Promise<{ url: string; is
     org: data.org.trim(),
     rep: data.rep.trim(),
     lang: data.lang,
+    occasion: data.occasion,
     greetingMode: data.greetingMode,
     customMessage: data.greetingMode === 'custom' ? data.customMessage.trim() : '',
     design: data.design,
@@ -143,6 +155,7 @@ export async function fetchShortCard(id: string): Promise<CardData | null> {
       org: raw.org.trim().slice(0, FIELD_LIMITS.org),
       rep: raw.rep.trim().slice(0, FIELD_LIMITS.rep),
       lang,
+      occasion: sanitizeOccasion(raw.occasion),
       greetingMode: customMessage ? 'custom' : 'standard',
       customMessage,
       design: sanitizeDesign(raw.design),
@@ -157,7 +170,6 @@ export function decodeGiftHash(hash: string): CardData | null {
   try {
     const raw = JSON.parse(fromBase64Url(hash.slice(6))) as unknown;
 
-    // Backward-compatible v1 array format: [person, org, rep]
     if (Array.isArray(raw) && raw.length >= 3) {
       const [p, o, r] = raw;
       if (
@@ -172,12 +184,14 @@ export function decodeGiftHash(hash: string): CardData | null {
         r.length <= FIELD_LIMITS.rep
       ) {
         const lang: CardLanguage = raw[3] === 'en' ? 'en' : 'th';
-        const customMessage = typeof raw[4] === 'string' ? raw[4].trim().slice(0, FIELD_LIMITS.customMessage) : '';
+        const customMessage =
+          typeof raw[4] === 'string' ? raw[4].trim().slice(0, FIELD_LIMITS.customMessage) : '';
         return {
           person: p.trim(),
           org: o.trim(),
           rep: r.trim(),
           lang,
+          occasion: 'newyear2027',
           greetingMode: customMessage ? 'custom' : 'standard',
           customMessage,
           design: { ...DEFAULT_DESIGN },
@@ -186,7 +200,6 @@ export function decodeGiftHash(hash: string): CardData | null {
       return null;
     }
 
-    // v2 object format
     if (raw && typeof raw === 'object') {
       const obj = raw as Partial<EncodedPayloadV2>;
       if (
@@ -209,6 +222,7 @@ export function decodeGiftHash(hash: string): CardData | null {
           org: obj.o.trim(),
           rep: obj.r.trim(),
           lang,
+          occasion: sanitizeOccasion(obj.t),
           greetingMode: customMessage ? 'custom' : 'standard',
           customMessage,
           design: sanitizeDesign(
@@ -224,8 +238,14 @@ export function decodeGiftHash(hash: string): CardData | null {
   }
 }
 
-export function shareViaLine(url: string, lang: CardLanguage): 'mobile' | 'desktop' {
-  const message = COPY[lang].lineSharePrefix + url;
+export function shareViaLine(
+  url: string,
+  lang: CardLanguage,
+  occasion: CardOccasion,
+): 'mobile' | 'desktop' {
+  const theme = OCCASION_THEMES[occasion];
+  const prefix = lang === 'en' ? theme.sharePrefixEn : theme.sharePrefixTh;
+  const message = prefix + url;
   const isMobile =
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

@@ -4,6 +4,8 @@ export type CardStage = 'front' | 'story' | 'reveal';
 
 export type GreetingMode = 'standard' | 'custom';
 
+export type CardOccasion = 'newyear2027' | 'cny' | 'thankyou' | 'birthday';
+
 export interface CardDesign {
   hand: number; // 0..5
   box: number; // 0..7
@@ -17,10 +19,161 @@ export interface CardData {
   org: string;
   rep: string;
   lang: CardLanguage;
+  occasion: CardOccasion;
   greetingMode: GreetingMode;
   customMessage: string;
   design: CardDesign;
 }
+
+export interface SentCardRecord {
+  id: string;
+  person: string;
+  org: string;
+  occasion: CardOccasion;
+  url: string;
+  createdAt: string;
+}
+
+export interface OccasionTheme {
+  id: CardOccasion;
+  labelTh: string;
+  labelEn: string;
+  cardBg: string;
+  revealBg: string;
+  studioGlow: string;
+  frameColor: string;
+  scriptFront: string;
+  scriptEnd: string;
+  heroDisplay: string;
+  storyLinesTh: readonly [string, string, string];
+  storyLinesEn: readonly [string, string, string];
+  defaultGreetingTh: string;
+  defaultGreetingEn: string;
+  sharePrefixTh: string;
+  sharePrefixEn: string;
+}
+
+export const OCCASION_THEMES: Record<CardOccasion, OccasionTheme> = {
+  newyear2027: {
+    id: 'newyear2027',
+    labelTh: 'ปีใหม่ 2027',
+    labelEn: 'New Year 2027',
+    cardBg: '#040b17',
+    revealBg: 'radial-gradient(ellipse at 50% 40%, rgba(16,36,59,0.56), rgba(2,8,20,0.88))',
+    studioGlow: 'radial-gradient(ellipse at 25% 32%, #18304c 0%, #061122 52%, #030a15 100%)',
+    frameColor: 'rgba(211, 172, 108, 0.42)',
+    scriptFront: 'A gift for you',
+    scriptEnd: 'Happy New Year',
+    heroDisplay: '2027',
+    storyLinesTh: [
+      'ตลอดปีที่ผ่านมา\nทุกความตั้งใจของคุณสร้างสิ่งดี ๆ\nไว้มากมาย',
+      'ทุกเป้าหมายที่ทุ่มเท\nและทุกวันที่ก้าวเดินร่วมกัน',
+      'ขอบคุณที่ให้เราได้เป็นส่วนหนึ่ง\nในความสำเร็จตลอดปีที่ผ่านมา',
+    ],
+    storyLinesEn: [
+      'Throughout the past year,\nyour dedication created\nso many meaningful moments',
+      'Every milestone achieved,\nevery step forward together',
+      'We are truly grateful to be\npart of your journey',
+    ],
+    defaultGreetingTh:
+      'ขอบคุณที่ไว้วางใจและเดินเคียงข้างกันเสมอมา\n\nขอให้ปีใหม่ 2027 นี้ เต็มไปด้วยความสุข\nสุขภาพแข็งแรง และความสำเร็จงดงาม\nในทุกสิ่งที่ตั้งใจไว้ครับ',
+    defaultGreetingEn:
+      'Thank you for your trust and partnership\nthroughout the past year.\n\nWishing you a joyful, healthy,\nand remarkably successful 2027 ahead.',
+    sharePrefixTh: 'ของขวัญปีใหม่ 2027 จาก ngift สำหรับคุณ 🎁\n',
+    sharePrefixEn: 'A New Year 2027 gift for you from ngift 🎁\n',
+  },
+  cny: {
+    id: 'cny',
+    labelTh: 'ตรุษจีน',
+    labelEn: 'Chinese New Year',
+    cardBg: '#1b0508',
+    revealBg: 'radial-gradient(ellipse at 50% 40%, rgba(92,16,24,0.62), rgba(20,4,7,0.9))',
+    studioGlow: 'radial-gradient(ellipse at 25% 32%, #4a1019 0%, #1c0509 52%, #110305 100%)',
+    frameColor: 'rgba(244, 198, 114, 0.48)',
+    scriptFront: 'A gift of fortune',
+    scriptEnd: 'Gong Xi Fa Cai',
+    heroDisplay: '2027',
+    storyLinesTh: [
+      'เนื่องในเทศกาลตรุษจีนปีนี้\nขอส่งต่อคำอวยพรอันเป็นสิริมงคล',
+      'ขอให้กิจการรุ่งเรือง ก้าวหน้า\nและเต็มไปด้วยโอกาสดี ๆ ตลอดปี',
+      'มั่งคั่ง มั่นคง และมีความสุข\nทั้งคุณและครอบครัวครับ',
+    ],
+    storyLinesEn: [
+      'As the Lunar New Year arrives,\nwe send our warmest blessings',
+      'May prosperity and good fortune\nfollow every step you take',
+      'Wishing you abundance, harmony,\nand lasting success all year long',
+    ],
+    defaultGreetingTh:
+      'ซินเจียยู่อี่ ซินนี้ฮวดไช้\n\nขอให้ปีใหม่จีนนี้เป็นปีแห่งความมั่งคั่ง\nกิจการเจริญรุ่งเรือง สุขภาพแข็งแรง\nและสมปรารถนาในทุกประการครับ',
+    defaultGreetingEn:
+      'Wishing you prosperity, good health,\nand boundless joy this Lunar New Year.\n\nMay every endeavor flourish\nwith remarkable success.',
+    sharePrefixTh: 'ของขวัญอวยพรตรุษจีนจาก ngift สำหรับคุณ 🧧\n',
+    sharePrefixEn: 'A Lunar New Year blessing for you from ngift 🧧\n',
+  },
+  thankyou: {
+    id: 'thankyou',
+    labelTh: 'ขอบคุณลูกค้า',
+    labelEn: 'Thank You',
+    cardBg: '#041410',
+    revealBg: 'radial-gradient(ellipse at 50% 40%, rgba(14,62,50,0.58), rgba(3,16,13,0.9))',
+    studioGlow: 'radial-gradient(ellipse at 25% 32%, #0e382e 0%, #051713 52%, #030e0b 100%)',
+    frameColor: 'rgba(222, 189, 126, 0.44)',
+    scriptFront: 'With our gratitude',
+    scriptEnd: 'Thank You',
+    heroDisplay: '✦',
+    storyLinesTh: [
+      'ทุกความไว้วางใจที่คุณมอบให้\nมีความหมายกับเราเสมอ',
+      'ขอบคุณสำหรับความร่วมมือ\nและการสนับสนุนที่อบอุ่นตลอดมา',
+      'เรายินดีและพร้อมดูแลคุณ\nในทุกก้าวต่อไปครับ',
+    ],
+    storyLinesEn: [
+      'Your trust and support mean\nmore to us than words can say',
+      'Thank you for being a valued\npart of our journey',
+      'We look forward to serving\nand growing alongside you',
+    ],
+    defaultGreetingTh:
+      'ขอขอบพระคุณจากใจสำหรับความไว้วางใจ\nและการสนับสนุนที่มอบให้เราเสมอมา\n\nหวังเป็นอย่างยิ่งว่าจะได้ดูแล\nและร่วมสร้างความสำเร็จไปด้วยกันต่อไปครับ',
+    defaultGreetingEn:
+      'Heartfelt thanks for your continued trust\nand partnership.\n\nIt is truly a privilege to work with you,\nand we look forward to many more milestones together.',
+    sharePrefixTh: 'การ์ดขอบคุณสุดพิเศษจาก ngift สำหรับคุณ 🌿\n',
+    sharePrefixEn: 'A heartfelt Thank You card for you from ngift 🌿\n',
+  },
+  birthday: {
+    id: 'birthday',
+    labelTh: 'วันเกิด',
+    labelEn: 'Birthday',
+    cardBg: '#12081c',
+    revealBg: 'radial-gradient(ellipse at 50% 40%, rgba(62,28,94,0.58), rgba(14,6,22,0.9))',
+    studioGlow: 'radial-gradient(ellipse at 25% 32%, #351852 0%, #150922 52%, #0b0412 100%)',
+    frameColor: 'rgba(242, 193, 152, 0.46)',
+    scriptFront: 'Make a wish',
+    scriptEnd: 'Happy Birthday',
+    heroDisplay: '🎂',
+    storyLinesTh: [
+      'วันนี้เป็นวันพิเศษของคุณ\nขอให้เต็มไปด้วยรอยยิ้มและเสียงหัวเราะ',
+      'ขอให้ทุกความฝันที่ตั้งใจไว้\nค่อย ๆ เป็นจริงอย่างงดงาม',
+      'และมีแต่คนดี ๆ เรื่องราวดี ๆ\nรายล้อมตลอดปีนี้ครับ',
+    ],
+    storyLinesEn: [
+      'Today is all about celebrating\nsomeone truly special',
+      'May every wish you make\ncome to life beautifully',
+      'Wishing you joy, laughter,\nand unforgettable moments ahead',
+    ],
+    defaultGreetingTh:
+      'สุขสันต์วันเกิดนะครับ\n\nขอให้ปีนี้เป็นปีที่ยอดเยี่ยม\nสุขภาพแข็งแรง มีความสุขในทุก ๆ วัน\nและสมหวังในทุกสิ่งที่ปรารถนาครับ',
+    defaultGreetingEn:
+      'Wishing you a wonderful birthday\nfilled with warmth, joy, and celebration.\n\nMay the year ahead bring you\nhealth, happiness, and every success.',
+    sharePrefixTh: 'ของขวัญวันเกิดสุดพิเศษจาก ngift สำหรับคุณ 🎂\n',
+    sharePrefixEn: 'A special Birthday gift for you from ngift 🎂\n',
+  },
+};
+
+export const OCCASION_LIST: readonly CardOccasion[] = [
+  'newyear2027',
+  'cny',
+  'thankyou',
+  'birthday',
+];
 
 export const DEFAULT_DESIGN: CardDesign = {
   hand: 0,
@@ -96,8 +249,9 @@ export const DEMO_DATA: Record<CardLanguage, Pick<CardData, 'person' | 'org' | '
 
 export const COPY = {
   th: {
-    editorHeading: 'สร้างการ์ดปีใหม่ 2027',
-    editorSubheading: 'ใส่ชื่อผู้รับ ตกแต่งการ์ด และลงท้ายด้วยชื่อของคุณ',
+    editorHeading: 'สร้างการ์ดของขวัญดิจิทัล',
+    editorSubheading: 'เลือกโอกาสพิเศษ ตกแต่งการ์ด และส่งต่อให้ผู้รับผ่านลิงก์สั้นหรือภาพ PNG',
+    occasionLabel: 'โอกาสพิเศษ / ธีมการ์ด',
     personLabel: 'ชื่อผู้รับ / ลูกค้า',
     personPlaceholder: 'เช่น คุณณิชา',
     orgLabel: 'ชื่อบริษัท / องค์กร',
@@ -116,6 +270,10 @@ export const COPY = {
     logoHint:
       'PNG โปร่งใสจะไม่มีพื้นหลัง แนะนำโลโก้สีอ่อนบนการ์ดสีเข้ม เมื่อสร้างลิงก์ โลโก้จะถูกเก็บบนโฮสต์และผู้มีลิงก์จะเห็นได้',
     logoErrorMsg: 'ใช้โลโก้ไม่ได้ กรุณาเลือก PNG, JPG หรือ WebP ขนาดไม่เกิน 5 MB',
+    savePresetBtn: 'บันทึกเป็น Brand Kit',
+    clearPresetBtn: 'ล้าง Brand Kit',
+    presetSavedMsg: 'บันทึก Brand Kit แล้ว ครั้งหน้าจะโหลดโลโก้และดีไซน์นี้ให้อัตโนมัติ',
+    presetClearedMsg: 'ล้าง Brand Kit ที่บันทึกไว้แล้ว',
     greetingLegend: 'คำอวยพร',
     greetingStandard: 'คำอวยพรมาตรฐาน',
     greetingCustom: 'เขียนเอง',
@@ -137,24 +295,21 @@ export const COPY = {
     invalidLinkMsg: 'ลิงก์ไม่สมบูรณ์หรือหมดอายุ กรุณาขอลิงก์ใหม่จากผู้ส่ง',
     loadingCardMsg: 'กำลังเปิดการ์ดของคุณ…',
     editBackBtn: '‹ แก้ไขการ์ด',
-    occasionFront: 'A gift for you',
-    openBtn: 'เปิดของขวัญปีใหม่',
+    openBtn: 'เปิดของขวัญ',
     skipBtn: 'ข้ามไปที่คำอวยพร ›',
-    occasionEnd: 'Happy New Year',
-    storyLines: [
-      'ตลอดปีที่ผ่านมา\nทุกความตั้งใจของคุณสร้างสิ่งดี ๆ\nไว้มากมาย',
-      'ทุกเป้าหมายที่ทุ่มเท\nและทุกวันที่ก้าวเดินร่วมกัน',
-      'ขอบคุณที่ให้เราได้เป็นส่วนหนึ่ง\nในความสำเร็จตลอดปีที่ผ่านมา',
-    ],
-    defaultGreeting:
-      'ขอบคุณที่ไว้วางใจและเดินเคียงข้างกันเสมอมา\n\nขอให้ปีใหม่ 2027 นี้ เต็มไปด้วยความสุข\nสุขภาพแข็งแรง และความสำเร็จงดงาม\nในทุกสิ่งที่ตั้งใจไว้ครับ',
     signOff: 'ด้วยความขอบคุณจากใจ',
     replayBtn: 'เปิดอีกครั้ง',
-    lineSharePrefix: 'ของขวัญปีใหม่ 2027 จาก ngift สำหรับคุณ 🎁\n',
+    soundOnLabel: 'เปิดเสียงประกอบ',
+    soundOffLabel: 'ปิดเสียงประกอบ',
+    recentTitle: 'ประวัติลิงก์ที่สร้างล่าสุด',
+    recentCopy: 'คัดลอก',
+    recentOpen: 'เปิด',
+    recentClear: 'ล้างประวัติ',
   },
   en: {
-    editorHeading: 'New Year Card 2027',
-    editorSubheading: 'Enter recipient details, customize the design, and sign with your name.',
+    editorHeading: 'Interactive Gift Card Studio',
+    editorSubheading: 'Pick an occasion, customize the box & logo, and share via short link or PNG.',
+    occasionLabel: 'Occasion / Theme',
     personLabel: 'Recipient Name',
     personPlaceholder: 'e.g. Khun Nicha',
     orgLabel: 'Company / Organization',
@@ -171,12 +326,16 @@ export const COPY = {
     logoSizeLabel: 'Logo size',
     resetSizeBtn: 'Reset',
     logoHint:
-      'Transparent PNGs keep transparency. Light logos look best on navy. Creating a link stores the logo so anyone with the link can see it.',
+      'Transparent PNGs keep transparency. Light logos look best on dark cards. Creating a link stores the logo so anyone with the link can see it.',
     logoErrorMsg: 'Invalid image. Please choose a PNG, JPG, or WebP file up to 5 MB.',
+    savePresetBtn: 'Save as Brand Kit',
+    clearPresetBtn: 'Clear Brand Kit',
+    presetSavedMsg: 'Brand Kit saved! Your logo and style will auto-load next time.',
+    presetClearedMsg: 'Saved Brand Kit cleared.',
     greetingLegend: 'Greeting',
     greetingStandard: 'Standard greeting',
     greetingCustom: 'Write your own',
-    customMsgPlaceholder: 'Write your New Year wishes here',
+    customMsgPlaceholder: 'Write your wishes here',
     customMsgNote: 'Your custom text stays the same in both TH and EN.',
     previewBtn: 'Preview as Recipient',
     copyBtn: 'Copy Link',
@@ -194,19 +353,15 @@ export const COPY = {
     invalidLinkMsg: 'Invalid or expired card link. Please ask the sender for a new one.',
     loadingCardMsg: 'Opening your gift card…',
     editBackBtn: '‹ Edit Card',
-    occasionFront: 'A gift for you',
     openBtn: 'Open Your Gift',
     skipBtn: 'Skip to Greeting ›',
-    occasionEnd: 'Happy New Year',
-    storyLines: [
-      'Throughout the past year,\nyour dedication created\nso many meaningful moments',
-      'Every milestone achieved,\nevery step forward together',
-      'We are truly grateful to be\npart of your journey',
-    ],
-    defaultGreeting:
-      'Thank you for your trust and partnership\nthroughout the past year.\n\nWishing you a joyful, healthy,\nand remarkably successful 2027 ahead.',
     signOff: 'With warmest appreciation',
     replayBtn: 'Open again',
-    lineSharePrefix: 'A New Year 2027 gift for you from ngift 🎁\n',
+    soundOnLabel: 'Sound on',
+    soundOffLabel: 'Sound muted',
+    recentTitle: 'Recently Created Links',
+    recentCopy: 'Copy',
+    recentOpen: 'Open',
+    recentClear: 'Clear',
   },
 } as const;

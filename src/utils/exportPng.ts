@@ -1,4 +1,4 @@
-import { COPY, DEMO_DATA, MASCOT_ICONS, type CardData } from '../types/card';
+import { COPY, DEMO_DATA, MASCOT_ICONS, OCCASION_THEMES, type CardData } from '../types/card';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -54,16 +54,19 @@ function downloadBlob(blob: Blob, filename: string): void {
 }
 
 export async function exportCardCoverPng(data: CardData, artUrl: string): Promise<void> {
+  const theme = OCCASION_THEMES[data.occasion];
   const demo = DEMO_DATA[data.lang];
   const recipient = data.person.trim() || demo.person;
   const company = data.org.trim() || demo.org;
   const logoSrc = data.design.logo || '/ngift-logo.svg';
   const logoScale = (data.design.logoSize || 100) / 100;
+  const footerText =
+    theme.heroDisplay === '2027' ? `${theme.scriptEnd} 2027` : theme.scriptEnd;
 
   const [gift, logo] = await Promise.all([
     loadImage(artUrl),
     loadImage(logoSrc),
-    document.fonts.load('48px "Pinyon Script"', 'A gift for you'),
+    document.fonts.load('48px "Pinyon Script"', theme.scriptFront),
     document.fonts.load('500 24px "IBM Plex Sans Thai"', recipient),
     document.fonts.load('400 16px "IBM Plex Sans Thai"', company),
   ]);
@@ -75,18 +78,18 @@ export async function exportCardCoverPng(data: CardData, artUrl: string): Promis
   if (!g) throw new Error('Canvas 2D context unavailable');
 
   g.scale(2.5, 2.5);
-  g.fillStyle = '#040b17';
+  g.fillStyle = theme.cardBg;
   g.fillRect(0, 0, 432, 720);
 
   const artHeight = (432 * gift.naturalHeight) / gift.naturalWidth;
   g.drawImage(gift, 0, 108 + Math.max(0, logoScale - 1) * 35, 432, artHeight);
 
   const shade = g.createLinearGradient(0, 0, 0, 720);
-  shade.addColorStop(0, '#030a17');
-  shade.addColorStop(0.17, '#030a17');
-  shade.addColorStop(0.36, '#030a1700');
-  shade.addColorStop(0.77, '#030a1700');
-  shade.addColorStop(0.98, '#030a17');
+  shade.addColorStop(0, theme.cardBg);
+  shade.addColorStop(0.17, theme.cardBg);
+  shade.addColorStop(0.36, `${theme.cardBg}00`);
+  shade.addColorStop(0.77, `${theme.cardBg}00`);
+  shade.addColorStop(0.98, theme.cardBg);
   g.fillStyle = shade;
   g.fillRect(0, 0, 432, 720);
 
@@ -100,7 +103,7 @@ export async function exportCardCoverPng(data: CardData, artUrl: string): Promis
     g.fill();
   }
 
-  g.strokeStyle = 'rgba(211, 172, 108, 0.42)';
+  g.strokeStyle = theme.frameColor;
   g.lineWidth = 1;
   g.beginPath();
   g.roundRect(14, 14, 404, 692, 15);
@@ -114,7 +117,7 @@ export async function exportCardCoverPng(data: CardData, artUrl: string): Promis
   g.textAlign = 'center';
   g.fillStyle = '#ffe1ac';
   g.font = '49px "Pinyon Script", Georgia, cursive';
-  g.fillText('A gift for you', 216, 130 + shift * 0.83);
+  g.fillText(theme.scriptFront, 216, 130 + shift * 0.83, 360);
 
   let size = 24;
   let nameLines: string[] = [];
@@ -145,25 +148,28 @@ export async function exportCardCoverPng(data: CardData, artUrl: string): Promis
 
   g.font = '38px "Pinyon Script", Georgia, cursive';
   g.fillStyle = '#ffe1ac';
-  g.fillText('Happy New Year 2027', 216, 668, 350);
+  g.fillText(footerText, 216, 668, 350);
 
   const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, 'image/png'));
   if (!blob) throw new Error('Failed to render PNG blob');
 
   const safeName = recipient.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim() || 'card';
-  downloadBlob(blob, `ngift-2027-${safeName}.png`);
+  downloadBlob(blob, `ngift-${data.occasion}-${safeName}.png`);
 }
 
 export async function exportGreetingWishPng(data: CardData, artUrl: string): Promise<void> {
+  const theme = OCCASION_THEMES[data.occasion];
   const copy = COPY[data.lang];
   const demo = DEMO_DATA[data.lang];
   const name = data.person.trim() || demo.person;
   const org = data.org.trim() || demo.org;
   const rep = data.rep.trim() || demo.rep;
+  const defaultGreeting =
+    data.lang === 'en' ? theme.defaultGreetingEn : theme.defaultGreetingTh;
   const text =
     data.greetingMode === 'custom' && data.customMessage.trim()
       ? data.customMessage.trim()
-      : copy.defaultGreeting;
+      : defaultGreeting;
   const closing = copy.signOff;
   const logoSrc = data.design.logo || '/ngift-logo.svg';
   const logoScale = (data.design.logoSize || 100) / 100;
@@ -172,7 +178,7 @@ export async function exportGreetingWishPng(data: CardData, artUrl: string): Pro
   const [gift, logo] = await Promise.all([
     loadImage(artUrl),
     loadImage(logoSrc),
-    document.fonts.load('48px "Pinyon Script"', 'Happy New Year'),
+    document.fonts.load('48px "Pinyon Script"', theme.scriptEnd),
     document.fonts.load('500 96px "Cormorant Garamond"', '2027'),
     document.fonts.load('400 18px "IBM Plex Sans Thai"', org + text + closing),
     document.fonts.load('500 22px "IBM Plex Sans Thai"', name + rep),
@@ -247,7 +253,7 @@ export async function exportGreetingWishPng(data: CardData, artUrl: string): Pro
   out.height = Math.round(h * scale);
   g.scale(scale, scale);
 
-  g.fillStyle = '#040b17';
+  g.fillStyle = theme.cardBg;
   g.fillRect(0, 0, 432, h);
 
   const artH = (530 * gift.naturalHeight) / gift.naturalWidth;
@@ -256,9 +262,9 @@ export async function exportGreetingWishPng(data: CardData, artUrl: string): Pro
   g.globalAlpha = 1;
 
   const shade = g.createLinearGradient(0, 0, 0, h);
-  shade.addColorStop(0, '#030a17');
-  shade.addColorStop(0.5, '#102a4555');
-  shade.addColorStop(1, '#030a17');
+  shade.addColorStop(0, theme.cardBg);
+  shade.addColorStop(0.5, `${theme.cardBg}55`);
+  shade.addColorStop(1, theme.cardBg);
   g.fillStyle = shade;
   g.fillRect(0, 0, 432, h);
 
@@ -270,7 +276,7 @@ export async function exportGreetingWishPng(data: CardData, artUrl: string): Pro
     g.fill();
   }
 
-  g.strokeStyle = '#d3ac6c88';
+  g.strokeStyle = theme.frameColor;
   g.lineWidth = 1;
   g.beginPath();
   g.roundRect(14, 14, 404, h - 28, 15);
@@ -279,15 +285,20 @@ export async function exportGreetingWishPng(data: CardData, artUrl: string): Pro
   g.textAlign = 'center';
   g.fillStyle = '#ffe1ac';
   g.font = '48px "Pinyon Script", Georgia, cursive';
-  g.fillText('Happy New Year', 216, 89, 345);
+  g.fillText(theme.scriptEnd, 216, 89, 345);
 
   const gold = g.createLinearGradient(0, 110, 0, 188);
   gold.addColorStop(0, '#c79249');
   gold.addColorStop(0.5, '#fff4c9');
   gold.addColorStop(1, '#e0a34e');
   g.fillStyle = gold;
-  g.font = '500 94px "Cormorant Garamond", Georgia, serif';
-  g.fillText('2027', 216, 169);
+  if (theme.heroDisplay === '2027') {
+    g.font = '500 94px "Cormorant Garamond", Georgia, serif';
+    g.fillText(theme.heroDisplay, 216, 169);
+  } else {
+    g.font = '54px "Segoe UI Emoji", "Apple Color Emoji", serif';
+    g.fillText(theme.heroDisplay, 216, 156);
+  }
 
   g.fillStyle = '#ecc386';
   g.font = '15px serif';
@@ -315,5 +326,5 @@ export async function exportGreetingWishPng(data: CardData, artUrl: string): Pro
   if (!blob) throw new Error('Failed to render PNG blob');
 
   const safeName = name.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim() || 'wishes';
-  downloadBlob(blob, `ngift-Wishes-2027-${data.lang}-${safeName}.png`);
+  downloadBlob(blob, `ngift-${data.occasion}-${data.lang}-${safeName}.png`);
 }

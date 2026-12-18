@@ -8,6 +8,10 @@
 [functions]
   directory = "netlify/functions"
 
+[[edge_functions]]
+  path = "/"
+  function = "og-card"
+
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/:splat"

@@ -1,13 +1,17 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  BookmarkCheck,
   Check,
   ChevronDown,
+  Clock,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   MessageCircle,
   RotateCcw,
   SlidersHorizontal,
+  Trash2,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -16,9 +20,12 @@ import {
   FIELD_LIMITS,
   HAND_OPTIONS,
   MASCOT_ICONS,
+  OCCASION_LIST,
+  OCCASION_THEMES,
   type CardData,
   type CardDesign,
   type CardLanguage,
+  type SentCardRecord,
 } from '../types/card';
 import { processLogoFile } from '../utils/designArt';
 import { NgiftLogo } from './NgiftLogo';
@@ -29,9 +36,15 @@ interface CardEditorProps {
   manualUrl: string;
   isCreatingLink: boolean;
   isSavingPng: boolean;
+  hasBrandKit: boolean;
+  recentCards: SentCardRecord[];
   onChange: (patch: Partial<CardData>) => void;
   onDesignChange: (patch: Partial<CardDesign>) => void;
   onStatusMsg: (msg: string) => void;
+  onSaveBrandKit: () => void;
+  onClearBrandKit: () => void;
+  onCopyRecentUrl: (url: string) => void;
+  onClearRecentCards: () => void;
   onPreview: () => void;
   onCopyLink: () => void;
   onShareLine: () => void;
@@ -44,9 +57,15 @@ export function CardEditor({
   manualUrl,
   isCreatingLink,
   isSavingPng,
+  hasBrandKit,
+  recentCards,
   onChange,
   onDesignChange,
   onStatusMsg,
+  onSaveBrandKit,
+  onClearBrandKit,
+  onCopyRecentUrl,
+  onClearRecentCards,
   onPreview,
   onCopyLink,
   onShareLine,
@@ -55,6 +74,7 @@ export function CardEditor({
   const copy = COPY[data.lang];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [customizeOpen, setCustomizeOpen] = useState(true);
+  const [recentOpen, setRecentOpen] = useState(false);
   const [isProcessingLogo, setIsProcessingLogo] = useState(false);
   const [justCopied, setJustCopied] = useState(false);
 
@@ -129,10 +149,36 @@ export function CardEditor({
         </div>
       </div>
 
-      <h1 className="mt-6 mb-2 text-[clamp(27px,3vw,35px)] leading-tight font-semibold tracking-tight text-[#fff5df]">
+      <h1 className="mt-6 mb-2 text-[clamp(26px,3vw,34px)] leading-tight font-semibold tracking-tight text-[#fff5df]">
         {copy.editorHeading}
       </h1>
       <p className="mb-5 text-[15px] leading-relaxed text-[#aabbcf]">{copy.editorSubheading}</p>
+
+      {/* Occasion / Theme Pills */}
+      <div className="mb-4">
+        <div className="mb-2 text-sm text-[#dce6f5]">{copy.occasionLabel}</div>
+        <div role="group" aria-label={copy.occasionLabel} className="grid grid-cols-2 gap-2">
+          {OCCASION_LIST.map((occ) => {
+            const theme = OCCASION_THEMES[occ];
+            const active = data.occasion === occ;
+            return (
+              <button
+                key={occ}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChange({ occasion: occ })}
+                className={`cursor-pointer rounded-xl border px-3 py-2 text-left text-xs font-medium transition ${
+                  active
+                    ? 'border-[#f1cb94] bg-[#f1cb94]/15 text-[#fff5df]'
+                    : 'border-[#33465f] bg-[#0a182a]/85 text-[#aabbcf] hover:border-[#6a7f9a] hover:text-white'
+                }`}
+              >
+                {data.lang === 'en' ? theme.labelEn : theme.labelTh}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Core Fields */}
       <div className="space-y-3.5">
@@ -342,6 +388,29 @@ export function CardEditor({
                     {copy.logoHint}
                   </small>
                 </div>
+
+                {/* Brand Kit Preset Actions */}
+                <div className="flex flex-wrap items-center gap-2 border-t border-[#22354f] pt-3">
+                  <button
+                    type="button"
+                    onClick={onSaveBrandKit}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d3ac6c]/50 bg-[#14273e] px-3 py-1.5 text-xs font-medium text-[#ffe1ac] transition hover:border-[#f1cb94] hover:bg-[#1c3452]"
+                  >
+                    <BookmarkCheck className="h-3.5 w-3.5" />
+                    {copy.savePresetBtn}
+                  </button>
+
+                  {hasBrandKit && (
+                    <button
+                      type="button"
+                      onClick={onClearBrandKit}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-[#94a7be] transition hover:text-[#ffb4b4]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {copy.clearPresetBtn}
+                    </button>
+                  )}
+                </div>
               </div>
             </motion.div>
           )}
@@ -459,6 +528,74 @@ export function CardEditor({
           aria-label="Shareable card URL"
           className="mt-2 w-full rounded-lg border border-[#415369] bg-[#081424] px-3 py-2 text-xs text-[#dce6f5]"
         />
+      )}
+
+      {/* Recently Created Links History */}
+      {recentCards.length > 0 && (
+        <div className="mt-5 rounded-2xl border border-[#2c4059] bg-[#081424]/80 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => setRecentOpen((v) => !v)}
+            aria-expanded={recentOpen}
+            className="flex w-full cursor-pointer items-center justify-between text-xs font-medium text-[#c4d2e4]"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-[#f1cb94]" />
+              {copy.recentTitle} ({recentCards.length})
+            </span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${recentOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {recentOpen && (
+            <div className="mt-3 space-y-2 border-t border-[#1e3148] pt-3">
+              {recentCards.map((item) => {
+                const occTheme = OCCASION_THEMES[item.occasion] ?? OCCASION_THEMES.newyear2027;
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-[#0d1c30] px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-[#fff5df]">{item.person}</div>
+                      <div className="truncate text-[11px] text-[#8fa4bd]">
+                        {item.org} · {data.lang === 'en' ? occTheme.labelEn : occTheme.labelTh}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onCopyRecentUrl(item.url)}
+                        className="cursor-pointer rounded-lg border border-[#425973] px-2 py-1 text-[11px] text-[#dce6f5] hover:border-[#f1cb94]"
+                      >
+                        {copy.recentCopy}
+                      </button>
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={copy.recentOpen}
+                        className="inline-flex items-center rounded-lg border border-[#425973] p-1 text-[#dce6f5] hover:border-[#f1cb94]"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={onClearRecentCards}
+                className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[11px] text-[#8fa4bd] hover:text-[#ffb4b4]"
+              >
+                <Trash2 className="h-3 w-3" />
+                {copy.recentClear}
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </form>
   );

@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Download, RotateCcw } from 'lucide-react';
-import { COPY, DEMO_DATA, MASCOT_ICONS, type CardData, type CardStage } from '../types/card';
+import { Download, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import {
+  COPY,
+  DEMO_DATA,
+  MASCOT_ICONS,
+  OCCASION_THEMES,
+  type CardData,
+  type CardStage,
+} from '../types/card';
 import { StarfieldCanvas } from './StarfieldCanvas';
 
 interface GiftCardProps {
@@ -10,8 +17,10 @@ interface GiftCardProps {
   isViewer: boolean;
   stage: CardStage;
   burstKey: number;
+  soundEnabled: boolean;
   isSavingWish: boolean;
   wishStatus: string;
+  onToggleSound: () => void;
   onOpenGift: () => void;
   onFinishStory: () => void;
   onReplay: () => void;
@@ -24,22 +33,27 @@ export function GiftCard({
   isViewer,
   stage,
   burstKey,
+  soundEnabled,
   isSavingWish,
   wishStatus,
+  onToggleSound,
   onOpenGift,
   onFinishStory,
   onReplay,
   onSaveWish,
 }: GiftCardProps) {
   const copy = COPY[data.lang];
+  const theme = OCCASION_THEMES[data.occasion];
   const demo = DEMO_DATA[data.lang];
   const displayName = data.person.trim() || demo.person;
   const displayOrg = data.org.trim() || demo.org;
   const displayRep = data.rep.trim() || demo.rep;
+  const storyLines = data.lang === 'en' ? theme.storyLinesEn : theme.storyLinesTh;
+  const defaultGreeting = data.lang === 'en' ? theme.defaultGreetingEn : theme.defaultGreetingTh;
   const displayGreeting =
     data.greetingMode === 'custom' && data.customMessage.trim()
       ? data.customMessage.trim()
-      : copy.defaultGreeting;
+      : defaultGreeting;
   const isLongHeader = displayName.length + displayOrg.length > 50;
 
   const logoSrc = data.design.logo || '/ngift-logo.svg';
@@ -64,27 +78,28 @@ export function GiftCard({
 
     setStoryIndex(0);
     const timers: number[] = [];
-    copy.storyLines.forEach((_, idx) => {
+    storyLines.forEach((_, idx) => {
       if (idx > 0) {
         timers.push(window.setTimeout(() => setStoryIndex(idx), idx * 3200));
       }
     });
-    timers.push(window.setTimeout(onFinishStory, copy.storyLines.length * 3200 + 600));
+    timers.push(window.setTimeout(onFinishStory, storyLines.length * 3200 + 600));
 
     return () => {
       timers.forEach((id) => window.clearTimeout(id));
     };
-  }, [stage, copy.storyLines, onFinishStory]);
+  }, [stage, storyLines, onFinishStory]);
 
   const isOpened = stage !== 'front';
 
   return (
     <section
-      aria-label="New Year 2027 Gift Card"
+      aria-label="Interactive Gift Card"
+      style={{ backgroundColor: theme.cardBg }}
       className={
         isViewer
-          ? 'relative isolate h-dvh min-h-[600px] w-full max-w-[620px] overflow-hidden bg-[#040b17] text-center'
-          : 'relative isolate h-[min(86svh,790px)] min-h-[610px] w-[min(39vw,430px)] overflow-hidden rounded-[24px] bg-[#040b17] text-center shadow-[0_26px_70px_rgba(0,0,0,0.55),0_0_0_1px_rgba(200,152,83,0.28)]'
+          ? 'relative isolate h-dvh min-h-[600px] w-full max-w-[620px] overflow-hidden text-center transition-colors duration-500'
+          : 'relative isolate h-[min(86svh,790px)] min-h-[610px] w-[min(39vw,430px)] overflow-hidden rounded-[24px] text-center shadow-[0_26px_70px_rgba(0,0,0,0.55),0_0_0_1px_rgba(200,152,83,0.28)] transition-colors duration-500'
       }
     >
       {/* Background Gift Artwork */}
@@ -125,7 +140,25 @@ export function GiftCard({
       <StarfieldCanvas burstKey={burstKey} />
 
       {/* Subtle Gold Hairline Border */}
-      <div aria-hidden="true" className="card-gold-frame absolute inset-[13px] z-20" />
+      <div
+        aria-hidden="true"
+        style={{ borderColor: theme.frameColor }}
+        className="card-gold-frame absolute inset-[13px] z-20"
+      />
+
+      {/* Sound On/Off Toggle */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleSound();
+        }}
+        aria-label={soundEnabled ? copy.soundOnLabel : copy.soundOffLabel}
+        title={soundEnabled ? copy.soundOnLabel : copy.soundOffLabel}
+        className="absolute top-5 right-5 z-30 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#d3ac6c]/35 bg-[#081525]/70 text-[#f6d59c] backdrop-blur transition hover:border-[#f1cb94] hover:text-white"
+      >
+        {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 opacity-60" />}
+      </button>
 
       {/* Card Stages */}
       <AnimatePresence mode="wait">
@@ -140,8 +173,8 @@ export function GiftCard({
             className="absolute inset-0 z-10 flex cursor-pointer flex-col items-center px-[9%]"
             style={{
               background: isLongHeader
-                ? 'linear-gradient(#030a17 4%, rgba(3,10,23,0.92) 30%, transparent 55%, #030a17 98%)'
-                : 'linear-gradient(#030a17 0%, rgba(3,10,23,0.74) 16%, transparent 36%, transparent 72%, #030a17 98%)',
+                ? `linear-gradient(${theme.cardBg} 4%, ${theme.cardBg}eb 30%, transparent 55%, ${theme.cardBg} 98%)`
+                : `linear-gradient(${theme.cardBg} 0%, ${theme.cardBg}bd 16%, transparent 36%, transparent 72%, ${theme.cardBg} 98%)`,
             }}
           >
             <motion.div
@@ -167,7 +200,7 @@ export function GiftCard({
                 isLongHeader ? 'my-2 text-[36px]' : 'my-2.5 text-[clamp(38px,5.6svh,54px)]'
               } leading-tight`}
             >
-              {copy.occasionFront}
+              {theme.scriptFront}
             </motion.div>
 
             <motion.div
@@ -215,10 +248,7 @@ export function GiftCard({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.45 }}
             className="absolute inset-0 z-10 flex flex-col items-center justify-center px-[9%]"
-            style={{
-              background:
-                'radial-gradient(ellipse at 50% 42%, rgba(22,45,73,0.68), transparent 76%)',
-            }}
+            style={{ background: theme.revealBg }}
           >
             <AnimatePresence mode="wait">
               <motion.p
@@ -229,7 +259,7 @@ export function GiftCard({
                 transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
                 className="whitespace-pre-line text-[clamp(22px,3.8svh,32px)] leading-[1.7] font-normal text-[#fff5df] drop-shadow-[0_3px_20px_rgba(0,0,0,0.85)]"
               >
-                {copy.storyLines[storyIndex]}
+                {storyLines[storyIndex]}
               </motion.p>
             </AnimatePresence>
 
@@ -251,19 +281,20 @@ export function GiftCard({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
             className="absolute inset-0 z-10 flex flex-col items-center overflow-y-auto px-[8%] py-10"
-            style={{
-              background:
-                'radial-gradient(ellipse at 50% 40%, rgba(16,36,59,0.52), rgba(2,8,20,0.84))',
-            }}
+            style={{ background: theme.revealBg }}
           >
             <div className="my-auto flex w-full flex-col items-center">
               <div className="font-script whitespace-nowrap text-[clamp(38px,6svh,54px)] leading-tight text-[#ffe1ac] drop-shadow-[0_2px_20px_rgba(247,190,116,0.3)]">
-                {copy.occasionEnd}
+                {theme.scriptEnd}
               </div>
 
-              <div className="font-display text-gold-metallic -mt-1 mb-2 text-[clamp(84px,14svh,128px)] leading-[0.9] font-medium tracking-[-0.04em] [font-variant-numeric:lining-nums]">
-                2027
-              </div>
+              {theme.heroDisplay === '2027' ? (
+                <div className="font-display text-gold-metallic -mt-1 mb-2 text-[clamp(84px,14svh,128px)] leading-[0.9] font-medium tracking-[-0.04em] [font-variant-numeric:lining-nums]">
+                  {theme.heroDisplay}
+                </div>
+              ) : (
+                <div className="my-2 text-5xl text-[#f6ce8b]">{theme.heroDisplay}</div>
+              )}
 
               {/* Gold hairline ornament */}
               <div

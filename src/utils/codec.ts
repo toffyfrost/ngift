@@ -112,10 +112,30 @@ export function encodeGiftHashLink(data: CardData, customDomain?: string): strin
   return `${base}/#gift=${toBase64Url(JSON.stringify(payload))}`;
 }
 
+function sanitizeVoiceAudio(raw: unknown): string {
+  if (
+    typeof raw === 'string' &&
+    raw.length > 0 &&
+    raw.length <= 1_100_000 &&
+    /^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(raw)
+  ) {
+    return raw;
+  }
+  return '';
+}
+
+function sanitizeVoiceDuration(raw: unknown): number | undefined {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0 && raw <= 60) {
+    return Math.round(raw);
+  }
+  return undefined;
+}
+
 export async function createShareLink(
   data: CardData,
   customDomain?: string,
 ): Promise<{ url: string; shortId?: string; isShort: boolean }> {
+  const cleanVoice = sanitizeVoiceAudio(data.voiceAudio);
   const cleanPayload = {
     person: data.person.trim(),
     org: data.org.trim(),
@@ -124,6 +144,7 @@ export async function createShareLink(
     occasion: data.occasion,
     greetingMode: data.greetingMode,
     customMessage: data.greetingMode === 'custom' ? data.customMessage.trim() : '',
+    ...(cleanVoice ? { voiceAudio: cleanVoice, voiceDuration: sanitizeVoiceDuration(data.voiceDuration) } : {}),
     design: data.design,
   };
 
@@ -175,6 +196,8 @@ export async function fetchShortCard(id: string): Promise<CardData | null> {
       typeof raw.customMessage === 'string' && raw.customMessage.length <= FIELD_LIMITS.customMessage
         ? raw.customMessage.trim()
         : '';
+    const voiceAudio = sanitizeVoiceAudio(raw.voiceAudio);
+    const voiceDuration = voiceAudio ? sanitizeVoiceDuration(raw.voiceDuration) : undefined;
 
     return {
       person: raw.person.trim().slice(0, FIELD_LIMITS.person),
@@ -184,6 +207,7 @@ export async function fetchShortCard(id: string): Promise<CardData | null> {
       occasion: sanitizeOccasion(raw.occasion),
       greetingMode: customMessage ? 'custom' : 'standard',
       customMessage,
+      ...(voiceAudio ? { voiceAudio, voiceDuration } : {}),
       design: sanitizeDesign(raw.design),
     };
   } catch {

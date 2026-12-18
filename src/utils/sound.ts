@@ -207,6 +207,17 @@ export function stopAmbientMusic(): void {
   void bgmDelay;
 }
 
+/**
+ * Gently lowers or restores background music volume while a sender voice greeting is playing.
+ */
+export function setAmbientMusicDucking(ducked: boolean): void {
+  if (!bgmRunning || !audioCtx || !bgmMasterGain) return;
+  const now = audioCtx.currentTime;
+  bgmMasterGain.gain.cancelScheduledValues(now);
+  bgmMasterGain.gain.setValueAtTime(Math.max(bgmMasterGain.gain.value, 0.0001), now);
+  bgmMasterGain.gain.linearRampToValueAtTime(ducked ? 0.14 : 0.75, now + 0.35);
+}
+
 export function isAmbientMusicPlaying(): boolean {
   return bgmRunning && Boolean(audioCtx && audioCtx.state === 'running');
 }

@@ -3,7 +3,8 @@ import type { Config } from '@netlify/functions';
 import { recordAnalyticsEvent } from './_session';
 
 const STORE_NAME = 'ngift-cards';
-const MAX_PAYLOAD_BYTES = 200_000;
+const MAX_PAYLOAD_BYTES = 1_500_000;
+const MAX_VOICE_CHARS = 1_100_000;
 const ID_PATTERN = /^[a-zA-Z0-9_-]{10,24}$/;
 
 interface CardStats {
@@ -50,6 +51,19 @@ export default async (req: Request): Promise<Response> => {
         !parsed.rep.trim()
       ) {
         return new Response(JSON.stringify({ error: 'Invalid card payload' }), {
+          status: 400,
+          headers,
+        });
+      }
+
+      if (
+        parsed.voiceAudio !== undefined &&
+        parsed.voiceAudio !== '' &&
+        (typeof parsed.voiceAudio !== 'string' ||
+          parsed.voiceAudio.length > MAX_VOICE_CHARS ||
+          !parsed.voiceAudio.startsWith('data:audio/'))
+      ) {
+        return new Response(JSON.stringify({ error: 'Invalid voice audio payload' }), {
           status: 400,
           headers,
         });

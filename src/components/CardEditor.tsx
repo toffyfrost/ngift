@@ -29,6 +29,7 @@ import {
 } from '../types/card';
 import { processLogoFile } from '../utils/designArt';
 import { NgiftLogo } from './NgiftLogo';
+import { VoiceRecorder } from './VoiceRecorder';
 
 interface CardEditorProps {
   mode: 'public' | 'team';
@@ -472,6 +473,14 @@ export function CardEditor({
           </div>
         )}
       </fieldset>
+
+      {/* Optional Sender Voice Greeting Recorder */}
+      <VoiceRecorder
+        lang={data.lang}
+        voiceAudio={data.voiceAudio}
+        voiceDuration={data.voiceDuration}
+        onChange={(voiceAudio, voiceDuration) => onChange({ voiceAudio, voiceDuration })}
+      />
 
       {/* Action Buttons */}
       <div className="mt-6 mb-3.5 grid grid-cols-2 gap-2.5">

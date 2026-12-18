@@ -22,6 +22,8 @@ export interface CardData {
   occasion: CardOccasion;
   greetingMode: GreetingMode;
   customMessage: string;
+  voiceAudio?: string;
+  voiceDuration?: number;
   design: CardDesign;
 }
 
@@ -310,6 +312,21 @@ export const COPY = {
     recentCopy: 'คัดลอก',
     recentOpen: 'เปิด',
     recentClear: 'ล้างประวัติ',
+    voiceLegend: 'อัดเสียงอวยพรจากผู้ส่ง (ไม่บังคับ · สูงสุด 45 วิ)',
+    voiceRecordBtn: 'เริ่มอัดเสียงอวยพร',
+    voiceStopBtn: 'หยุดอัด',
+    voiceReRecordBtn: 'อัดใหม่',
+    voiceDeleteBtn: 'ลบเสียง',
+    voicePlayBtn: 'ฟังเสียงที่อัด',
+    voicePauseBtn: 'หยุดชั่วคราว',
+    voiceRecordingHint: 'กำลังอัดเสียง… พูดคำอวยพรได้เลย',
+    voiceReadyHint: 'แนบเสียงอวยพรแล้ว พร้อมส่งไปกับลิงก์การ์ด',
+    voiceUnsupportedMsg: 'เบราว์เซอร์นี้ไม่รองรับการอัดเสียงผ่านไมโครโฟน',
+    voiceDeniedMsg: 'ไม่สามารถเข้าถึงไมโครโฟนได้ กรุณาอนุญาตสิทธิ์ไมโครโฟนในเบราว์เซอร์',
+    voiceTooLargeMsg: 'ไฟล์เสียงใหญ่เกินกำหนด กรุณาอัดให้สั้นลงเล็กน้อย',
+    voiceCardBadge: 'มีเสียงอวยพรจากผู้ส่ง',
+    voiceCardTitle: 'เสียงอวยพรจาก',
+    voiceCardTapHint: 'แตะเพื่อฟังเสียงอวยพร',
   },
   en: {
     editorHeading: 'Interactive Gift Card Studio',
@@ -370,5 +387,20 @@ export const COPY = {
     recentCopy: 'Copy',
     recentOpen: 'Open',
     recentClear: 'Clear',
+    voiceLegend: 'Voice Greeting (Optional · up to 45s)',
+    voiceRecordBtn: 'Record Voice Greeting',
+    voiceStopBtn: 'Stop',
+    voiceReRecordBtn: 'Re-record',
+    voiceDeleteBtn: 'Remove',
+    voicePlayBtn: 'Play Recording',
+    voicePauseBtn: 'Pause',
+    voiceRecordingHint: 'Recording… speak your greeting now',
+    voiceReadyHint: 'Voice greeting attached and ready to share',
+    voiceUnsupportedMsg: 'Voice recording is not supported in this browser.',
+    voiceDeniedMsg: 'Microphone access denied. Please allow microphone permission.',
+    voiceTooLargeMsg: 'Recording is too large. Please try a shorter message.',
+    voiceCardBadge: 'Voice greeting included',
+    voiceCardTitle: 'Voice greeting from',
+    voiceCardTapHint: 'Tap to listen',
   },
 } as const;

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Download, Music2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Download, Mic, Music2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import {
   COPY,
   DEMO_DATA,
@@ -9,7 +9,15 @@ import {
   type CardData,
   type CardStage,
 } from '../types/card';
+import { setAmbientMusicDucking } from '../utils/sound';
 import { StarfieldCanvas } from './StarfieldCanvas';
+
+function formatVoiceDuration(sec?: number): string {
+  const safe = Math.max(0, Math.floor(sec ?? 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
 interface GiftCardProps {
   data: CardData;
@@ -70,7 +78,95 @@ export function GiftCard({
 
   const [storyIndex, setStoryIndex] = useState(0);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const [voicePlaying, setVoicePlaying] = useState(false);
+  const [voiceProgress, setVoiceProgress] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopVoiceGreeting = useCallback(() => {
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+      voiceAudioRef.current.currentTime = 0;
+    }
+    setVoicePlaying(false);
+    setVoiceProgress(0);
+    setAmbientMusicDucking(false);
+  }, []);
+
+  const ensureVoiceAudio = useCallback(() => {
+    if (!data.voiceAudio) return null;
+    if (!voiceAudioRef.current || voiceAudioRef.current.src !== data.voiceAudio) {
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+      }
+      const audio = new Audio(data.voiceAudio);
+      audio.onended = () => {
+        setVoicePlaying(false);
+        setVoiceProgress(0);
+        setAmbientMusicDucking(false);
+      };
+      audio.ontimeupdate = () => {
+        if (audio.duration && Number.isFinite(audio.duration)) {
+          setVoiceProgress(audio.currentTime / audio.duration);
+        }
+      };
+      voiceAudioRef.current = audio;
+    }
+    return voiceAudioRef.current;
+  }, [data.voiceAudio]);
+
+  const handleToggleVoice = useCallback(() => {
+    const audio = ensureVoiceAudio();
+    if (!audio) return;
+    if (voicePlaying) {
+      audio.pause();
+      setVoicePlaying(false);
+      setAmbientMusicDucking(false);
+    } else {
+      setAmbientMusicDucking(true);
+      audio
+        .play()
+        .then(() => setVoicePlaying(true))
+        .catch(() => {
+          setVoicePlaying(false);
+          setAmbientMusicDucking(false);
+        });
+    }
+  }, [ensureVoiceAudio, voicePlaying]);
+
+  // Cleanup voice audio on unmount or audio source change
+  useEffect(() => {
+    return () => {
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+        voiceAudioRef.current = null;
+      }
+      setAmbientMusicDucking(false);
+    };
+  }, [data.voiceAudio]);
+
+  // Auto-play voice greeting softly on reveal (if sound is enabled), and stop when leaving reveal or muting
+  useEffect(() => {
+    if (stage !== 'reveal' || !data.voiceAudio || !soundEnabled) {
+      stopVoiceGreeting();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const audio = ensureVoiceAudio();
+      if (!audio) return;
+      setAmbientMusicDucking(true);
+      audio
+        .play()
+        .then(() => setVoicePlaying(true))
+        .catch(() => {
+          setVoicePlaying(false);
+          setAmbientMusicDucking(false);
+        });
+    }, 750);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [stage, data.voiceAudio, soundEnabled, ensureVoiceAudio, stopVoiceGreeting]);
 
   // Play ambient motion video on the cover (respecting prefers-reduced-motion)
   useEffect(() => {
@@ -301,6 +397,18 @@ export function GiftCard({
             </motion.div>
 
             <div className="mt-auto mb-[max(4.5svh,28px)] flex flex-col items-center gap-2.5">
+              {data.voiceAudio && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, delay: 0.2 }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#f1cb94]/50 bg-[#13263d]/80 px-3 py-1 text-[11px] font-medium text-[#ffe6b8] backdrop-blur-md"
+                >
+                  <Mic className="h-3 w-3 text-[#f6ce8b]" />
+                  <span>{copy.voiceCardBadge}</span>
+                </motion.div>
+              )}
+
               {/* Sound Prompt Banner before opening */}
               <AnimatePresence>
                 {!bgmPlaying && (
@@ -427,6 +535,64 @@ export function GiftCard({
               <p className="my-5 whitespace-pre-line text-[clamp(15px,2.05svh,18px)] leading-[1.75] text-[#f8f2e9] [text-wrap:balance]">
                 {displayGreeting}
               </p>
+
+              {/* Sender Voice Greeting Player */}
+              {data.voiceAudio && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, delay: 0.25 }}
+                  className="mb-5 w-full max-w-[340px] rounded-2xl border border-[#e2bd7c]/45 bg-[#09182b]/80 px-3.5 py-3 text-left shadow-[0_10px_28px_rgba(0,0,0,0.4)] backdrop-blur-md"
+                >
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleToggleVoice}
+                      aria-label={voicePlaying ? copy.voicePauseBtn : copy.voicePlayBtn}
+                      className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[#fae0ad] to-[#d9a85d] text-[#0c1a2e] shadow-md transition hover:brightness-105 active:scale-95"
+                    >
+                      {voicePlaying ? (
+                        <Pause className="h-4 w-4 fill-current" />
+                      ) : (
+                        <Play className="ml-0.5 h-4 w-4 fill-current" />
+                      )}
+                    </button>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-medium text-[#ffe6b8]">
+                          {copy.voiceCardTitle} {displayRep}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-[#b4c4d8] tabular-nums">
+                          {formatVoiceDuration(data.voiceDuration)}
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#1a304a]">
+                          <div
+                            style={{ width: `${Math.round(voiceProgress * 100)}%` }}
+                            className="h-full rounded-full bg-gradient-to-r from-[#d3ac6c] to-[#ffe6b8] transition-all duration-100"
+                          />
+                        </div>
+                        {voicePlaying && (
+                          <span className="inline-flex items-end gap-0.5" aria-hidden="true">
+                            <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-[#f6ce8b]" />
+                            <span className="h-3.5 w-0.5 animate-pulse rounded-full bg-[#ffe6b8] [animation-delay:150ms]" />
+                            <span className="h-2 w-0.5 animate-pulse rounded-full bg-[#f6ce8b] [animation-delay:300ms]" />
+                          </span>
+                        )}
+                      </div>
+
+                      {!voicePlaying && (
+                        <div className="mt-1 text-[10px] text-[#9fb2c9]">
+                          {copy.voiceCardTapHint}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
 
               <small className="text-[14px] text-[#c4cddd]">{copy.signOff}</small>
               <strong className="mt-1 text-[21px] font-medium text-[#f6ce8b]">

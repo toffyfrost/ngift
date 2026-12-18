@@ -5,6 +5,7 @@ import { sendOtpEmail, sendWelcomeEmail } from './_email';
 import {
   buildSessionCookie,
   getAuthenticatedUser,
+  hasEnvAdminList,
   isEnvAdminEmail,
   OTP_STORE,
   parseCookieToken,
@@ -261,9 +262,15 @@ export default async (req: Request): Promise<Response> => {
           );
         }
 
-        // OTP verified! Create user & promote first user or ADMIN_EMAILS to admin
+        // OTP verified! If ADMIN_EMAILS is configured, strictly restrict admin role to it.
         const isFirstUser = await addUserToIndex(email);
-        const role: UserRole = isFirstUser || isEnvAdminEmail(email) ? 'admin' : 'user';
+        const role: UserRole = hasEnvAdminList()
+          ? isEnvAdminEmail(email)
+            ? 'admin'
+            : 'user'
+          : isFirstUser
+            ? 'admin'
+            : 'user';
 
         const user: StoredUser = {
           id: `u_${randomBytes(12).toString('hex')}`,

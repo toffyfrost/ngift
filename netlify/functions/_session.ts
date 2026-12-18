@@ -38,6 +38,10 @@ export interface SessionRecord {
   expiresAt: string;
 }
 
+export function hasEnvAdminList(): boolean {
+  return Boolean((process.env.ADMIN_EMAILS || '').trim());
+}
+
 export function isEnvAdminEmail(email: string): boolean {
   const raw = process.env.ADMIN_EMAILS || '';
   if (!raw.trim()) return false;
@@ -102,8 +106,14 @@ export async function getAuthenticatedUser(req: Request): Promise<SessionUser | 
       return null;
     }
 
-    const effectiveRole: UserRole =
-      stored.role === 'admin' || isEnvAdminEmail(stored.email) ? 'admin' : 'user';
+    // When ADMIN_EMAILS is configured, strictly restrict admin access to those emails only.
+    const effectiveRole: UserRole = hasEnvAdminList()
+      ? isEnvAdminEmail(stored.email)
+        ? 'admin'
+        : 'user'
+      : stored.role === 'admin'
+        ? 'admin'
+        : 'user';
 
     return {
       id: stored.id,

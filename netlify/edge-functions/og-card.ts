@@ -70,7 +70,7 @@ export default async (request: Request, context: Context): Promise<Response> => 
   const url = new URL(request.url);
   const id = url.searchParams.get('g');
   const ogUrl = escapeHtmlAttr(`${url.origin}${url.pathname}${url.search}`);
-  const ogImage = escapeHtmlAttr(`${url.origin}/og-card.jpg`);
+  const ogImage = escapeHtmlAttr(`${url.origin}/og-cover-v2.jpg`);
 
   let meta: { title: string; description: string } | null = null;
   if (id && ID_PATTERN.test(id)) {
@@ -107,6 +107,6 @@ export default async (request: Request, context: Context): Promise<Response> => 
   headers.delete('content-length');
   headers.delete('content-encoding');
   headers.delete('etag');
-  headers.set('cache-control', 'public, max-age=60');
+  headers.set('cache-control', 'public, max-age=300');
   return new Response(html, { status: response.status, headers });
 };

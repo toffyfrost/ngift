@@ -148,8 +148,12 @@ export default async (req: Request): Promise<Response> => {
             frontend: 'React 19 + Vite 6 + Tailwind v4 + Motion + TypeScript',
             hosting: 'Netlify Edge + Serverless Functions (Node 22)',
             storage: 'Netlify Blobs (Cards, Stats, Users, Sessions, OTP, Tickets, Analytics)',
-            emailConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
-            emailFrom: process.env.MAIL_FROM?.trim() || 'ngift <onboarding@resend.dev>',
+            emailConfigured: Boolean(
+              process.env.GAS_MAIL_WEBHOOK_URL?.trim() || process.env.RESEND_API_KEY?.trim(),
+            ),
+            emailFrom: process.env.GAS_MAIL_WEBHOOK_URL?.trim()
+              ? `Google Apps Script (${process.env.MAIL_SENDER_NAME?.trim() || 'ngift Team'})`
+              : process.env.MAIL_FROM?.trim() || 'ยังไม่ตั้งค่า (ตั้งค่า GAS_MAIL_WEBHOOK_URL)',
             adminEnvConfigured: Boolean(process.env.ADMIN_EMAILS?.trim()),
           },
           users,

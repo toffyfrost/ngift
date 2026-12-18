@@ -1,10 +1,65 @@
 export interface EmailResult {
   sent: boolean;
-  provider: 'resend' | 'unconfigured';
+  provider: 'gas' | 'resend' | 'unconfigured';
   error?: string;
 }
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+
+async function sendGasEmail(
+  to: string,
+  subject: string,
+  html: string,
+  plainText: string,
+): Promise<EmailResult> {
+  const webhookUrl = process.env.GAS_MAIL_WEBHOOK_URL?.trim();
+  if (!webhookUrl) {
+    return { sent: false, provider: 'unconfigured' };
+  }
+
+  const secret = process.env.GAS_MAIL_SECRET?.trim() || '';
+  const senderName = process.env.MAIL_SENDER_NAME?.trim() || 'ngift Team';
+
+  try {
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      redirect: 'follow',
+      body: JSON.stringify({
+        secret,
+        to,
+        subject,
+        html,
+        text: plainText,
+        senderName,
+      }),
+    });
+
+    const text = await res.text().catch(() => '');
+    if (!res.ok) {
+      return { sent: false, provider: 'gas', error: text.slice(0, 200) || `HTTP ${res.status}` };
+    }
+
+    try {
+      const json = JSON.parse(text) as { ok?: boolean; error?: string };
+      if (json.ok === false) {
+        return { sent: false, provider: 'gas', error: json.error || 'GAS returned ok=false' };
+      }
+    } catch {
+      // Some GAS deployments return plain text after redirect; treat HTTP 200 as success
+    }
+
+    return { sent: true, provider: 'gas' };
+  } catch (err) {
+    return {
+      sent: false,
+      provider: 'gas',
+      error: err instanceof Error ? err.message : 'Network error calling GAS webhook',
+    };
+  }
+}
 
 async function sendResendEmail(to: string, subject: string, html: string): Promise<EmailResult> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -43,6 +98,21 @@ async function sendResendEmail(to: string, subject: string, html: string): Promi
   }
 }
 
+async function dispatchEmail(
+  to: string,
+  subject: string,
+  html: string,
+  plainText: string,
+): Promise<EmailResult> {
+  if (process.env.GAS_MAIL_WEBHOOK_URL?.trim()) {
+    return sendGasEmail(to, subject, html, plainText);
+  }
+  if (process.env.RESEND_API_KEY?.trim()) {
+    return sendResendEmail(to, subject, html);
+  }
+  return { sent: false, provider: 'unconfigured' };
+}
+
 export async function sendOtpEmail(
   to: string,
   name: string,
@@ -68,7 +138,9 @@ export async function sendOtpEmail(
     </div>
   </div>`;
 
-  return sendResendEmail(to, `[ngift] รหัสยืนยัน OTP ของคุณคือ ${otp}`, html);
+  const plainText = `สวัสดีคุณ ${safeName}\n\nรหัสยืนยัน OTP สำหรับสมัครสมาชิก ngift Team Workspace ของคุณคือ: ${otp}\n(รหัสมีอายุการใช้งาน 10 นาที)\n\nหากคุณไม่ได้เป็นผู้สมัครสมาชิก สามารถละเว้นอีเมลฉบับนี้ได้`;
+
+  return dispatchEmail(to, `[ngift] รหัสยืนยัน OTP ของคุณคือ ${otp}`, html, plainText);
 }
 
 export async function sendWelcomeEmail(
@@ -100,5 +172,12 @@ export async function sendWelcomeEmail(
     </div>
   </div>`;
 
-  return sendResendEmail(to, `ยินดีต้อนรับสู่ ngift Team Workspace — ขอบคุณที่สมัครสมาชิก`, html);
+  const plainText = `ขอบคุณที่สมัครสมาชิกครับ คุณ${safeName}\n\nบัญชี Team Workspace สำหรับ ${safeTeam} ยืนยันตัวตนเรียบร้อยแล้ว\nเข้าสู่ระบบได้ที่: ${teamUrl}`;
+
+  return dispatchEmail(
+    to,
+    `ยินดีต้อนรับสู่ ngift Team Workspace — ขอบคุณที่สมัครสมาชิก`,
+    html,
+    plainText,
+  );
 }

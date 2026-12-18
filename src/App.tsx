@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BarChart3, FileSpreadsheet, Settings2, Sparkles } from 'lucide-react';
+import { BarChart3, FileSpreadsheet, LogOut, Settings2, Sparkles } from 'lucide-react';
 import { BulkCsvPanel } from './components/BulkCsvPanel';
 import { CardEditor } from './components/CardEditor';
 import { GiftCard } from './components/GiftCard';
 import { NgiftLogo } from './components/NgiftLogo';
+import { TeamAuthGate } from './components/TeamAuthGate';
 import { TeamSettingsPanel } from './components/TeamSettingsPanel';
 import { TrackingDashboard } from './components/TrackingDashboard';
 import {
@@ -15,6 +16,13 @@ import {
   type CardStage,
   type SentCardRecord,
 } from './types/card';
+import {
+  fetchCurrentUser,
+  fetchMyTeamWorkspace,
+  logoutTeamUser,
+  saveMyTeamWorkspace,
+  type TeamUser,
+} from './utils/auth';
 import {
   createShareLink,
   decodeGiftHash,
@@ -30,19 +38,7 @@ import {
   startAmbientMusic,
   stopAmbientMusic,
 } from './utils/sound';
-import {
-  addRecentCard,
-  clearBrandKit,
-  clearRecentCards,
-  loadBrandKit,
-  loadRecentCards,
-  loadTeamConfig,
-  saveBrandKit,
-  saveRecentCardsList,
-  saveTeamConfig,
-  type BrandKitPreset,
-  type TeamWorkspaceConfig,
-} from './utils/storage';
+import type { BrandKitPreset, TeamWorkspaceConfig } from './utils/storage';
 
 type TeamTab = 'studio' | 'bulk' | 'tracking' | 'settings';
 
@@ -51,26 +47,33 @@ function isTeamRoute(): boolean {
   return window.location.pathname.toLowerCase().startsWith('/team');
 }
 
-function buildInitialData(isTeam: boolean): CardData {
-  const saved = isTeam ? loadBrandKit() : null;
+function buildEmptyData(): CardData {
   return {
     person: '',
     org: '',
-    rep: saved?.rep ?? '',
+    rep: '',
     lang: 'th',
-    occasion: saved?.occasion ?? 'newyear2027',
-    greetingMode: saved?.greetingMode ?? 'standard',
-    customMessage: saved?.customMessage ?? '',
-    design: saved?.design ? { ...DEFAULT_DESIGN, ...saved.design } : { ...DEFAULT_DESIGN },
+    occasion: 'newyear2027',
+    greetingMode: 'standard',
+    customMessage: '',
+    design: { ...DEFAULT_DESIGN },
   };
 }
 
+const DEFAULT_TEAM_CONFIG: TeamWorkspaceConfig = {
+  teamCode: '',
+  customDomain: '',
+  enable3dTilt: true,
+};
+
 export function App() {
   const [appMode] = useState<'public' | 'team'>(() => (isTeamRoute() ? 'team' : 'public'));
+  const [teamUser, setTeamUser] = useState<TeamUser | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(() => isTeamRoute());
   const [teamTab, setTeamTab] = useState<TeamTab>('studio');
-  const [teamConfig, setTeamConfig] = useState<TeamWorkspaceConfig>(() => loadTeamConfig());
+  const [teamConfig, setTeamConfig] = useState<TeamWorkspaceConfig>(DEFAULT_TEAM_CONFIG);
 
-  const [data, setData] = useState<CardData>(() => buildInitialData(appMode === 'team'));
+  const [data, setData] = useState<CardData>(() => buildEmptyData());
   const [artUrl, setArtUrl] = useState<string>('/gift.webp');
   const [isViewer, setIsViewer] = useState(false);
   const [isLoadingCard, setIsLoadingCard] = useState(false);
@@ -85,8 +88,8 @@ export function App() {
   const [isSavingPng, setIsSavingPng] = useState(false);
   const [isSavingWish, setIsSavingWish] = useState(false);
   const [wishStatus, setWishStatus] = useState('');
-  const [hasBrandKit, setHasBrandKit] = useState(() => Boolean(loadBrandKit()));
-  const [recentCards, setRecentCards] = useState<SentCardRecord[]>(() => loadRecentCards());
+  const [hasBrandKit, setHasBrandKit] = useState(false);
+  const [recentCards, setRecentCards] = useState<SentCardRecord[]>([]);
   const [isRefreshingStats, setIsRefreshingStats] = useState(false);
 
   const theme = OCCASION_THEMES[data.occasion];
@@ -177,6 +180,79 @@ export function App() {
     };
   }, []);
 
+  // Load isolated workspace data for an authenticated team user
+  const hydrateTeamWorkspace = useCallback(async (user: TeamUser) => {
+    const ws = await fetchMyTeamWorkspace();
+    if (!ws) {
+      setData((prev) => ({ ...prev, rep: prev.rep || user.name }));
+      setTeamConfig(DEFAULT_TEAM_CONFIG);
+      setRecentCards([]);
+      setHasBrandKit(false);
+      return;
+    }
+    setTeamConfig({
+      teamCode: '',
+      customDomain: ws.customDomain || '',
+      enable3dTilt: ws.enable3dTilt,
+    });
+    setRecentCards(ws.recentCards || []);
+    if (ws.brandKit) {
+      const kit = ws.brandKit;
+      setData((prev) => ({
+        ...prev,
+        rep: kit.rep ?? user.name,
+        occasion: kit.occasion ?? prev.occasion,
+        greetingMode: kit.greetingMode ?? prev.greetingMode,
+        customMessage: kit.customMessage ?? prev.customMessage,
+        design: { ...DEFAULT_DESIGN, ...kit.design },
+      }));
+      setHasBrandKit(true);
+    } else {
+      setData((prev) => ({ ...prev, rep: prev.rep || user.name }));
+      setHasBrandKit(false);
+    }
+  }, []);
+
+  // Check existing session when opening /team
+  useEffect(() => {
+    if (appMode !== 'team') return;
+    let active = true;
+    setIsCheckingAuth(true);
+    fetchCurrentUser()
+      .then(async (user) => {
+        if (!active) return;
+        setTeamUser(user);
+        if (user) {
+          await hydrateTeamWorkspace(user);
+        }
+      })
+      .finally(() => {
+        if (active) setIsCheckingAuth(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [appMode, hydrateTeamWorkspace]);
+
+  const handleAuthenticated = (user: TeamUser) => {
+    setTeamUser(user);
+    void hydrateTeamWorkspace(user);
+  };
+
+  const handleLogout = async () => {
+    stopAmbientMusic();
+    setBgmPlaying(false);
+    await logoutTeamUser();
+    setTeamUser(null);
+    setTeamTab('studio');
+    setTeamConfig(DEFAULT_TEAM_CONFIG);
+    setData(buildEmptyData());
+    setRecentCards([]);
+    setHasBrandKit(false);
+    setStatusMsg('');
+    setManualUrl('');
+  };
+
   const handleChange = (patch: Partial<CardData>) => {
     setData((prev) => ({ ...prev, ...patch }));
     setStatusMsg('');
@@ -192,12 +268,21 @@ export function App() {
   const handleUpdateTeamConfig = (patch: Partial<TeamWorkspaceConfig>) => {
     setTeamConfig((prev) => {
       const next = { ...prev, ...patch };
-      saveTeamConfig(next);
+      if (appMode === 'team' && teamUser) {
+        void saveMyTeamWorkspace({
+          customDomain: next.customDomain,
+          enable3dTilt: next.enable3dTilt,
+        });
+      }
       return next;
     });
   };
 
-  const handleApplyCloudBrandKit = (kit: BrandKitPreset, customDomain?: string) => {
+  const handleApplyCloudBrandKit = (
+    kit: BrandKitPreset,
+    customDomain?: string,
+    enable3dTilt?: boolean,
+  ) => {
     setData((prev) => ({
       ...prev,
       rep: kit.rep ?? prev.rep,
@@ -206,30 +291,36 @@ export function App() {
       customMessage: kit.customMessage ?? prev.customMessage,
       design: { ...DEFAULT_DESIGN, ...kit.design },
     }));
-    saveBrandKit({
-      ...data,
-      rep: kit.rep ?? data.rep,
-      occasion: kit.occasion ?? data.occasion,
-      greetingMode: kit.greetingMode ?? data.greetingMode,
-      customMessage: kit.customMessage ?? data.customMessage,
-      design: { ...DEFAULT_DESIGN, ...kit.design },
-    });
     setHasBrandKit(true);
-    if (typeof customDomain === 'string') {
-      handleUpdateTeamConfig({ customDomain });
-    }
+    setTeamConfig((prev) => ({
+      ...prev,
+      customDomain: typeof customDomain === 'string' ? customDomain : prev.customDomain,
+      enable3dTilt: typeof enable3dTilt === 'boolean' ? enable3dTilt : prev.enable3dTilt,
+    }));
   };
 
   const handleSaveBrandKit = () => {
-    saveBrandKit(data);
     setHasBrandKit(true);
     setStatusMsg(COPY[data.lang].presetSavedMsg);
+    if (appMode === 'team' && teamUser) {
+      void saveMyTeamWorkspace({
+        brandKit: {
+          rep: data.rep,
+          occasion: data.occasion,
+          design: data.design,
+          greetingMode: data.greetingMode,
+          customMessage: data.customMessage,
+        },
+      });
+    }
   };
 
   const handleClearBrandKit = () => {
-    clearBrandKit();
     setHasBrandKit(false);
     setStatusMsg(COPY[data.lang].presetClearedMsg);
+    if (appMode === 'team' && teamUser) {
+      void saveMyTeamWorkspace({ brandKit: null });
+    }
   };
 
   const validateForm = (): boolean => {
@@ -304,22 +395,32 @@ export function App() {
     setStage('front');
   };
 
+  const syncRecentCards = (nextList: SentCardRecord[]) => {
+    const trimmed = nextList.slice(0, 100);
+    setRecentCards(trimmed);
+    if (appMode === 'team' && teamUser) {
+      void saveMyTeamWorkspace({ recentCards: trimmed });
+    }
+  };
+
   const recordRecent = (url: string, shortId?: string) => {
-    if (appMode !== 'team') return;
-    const updated = addRecentCard({
+    if (appMode !== 'team' || !teamUser) return;
+    const entry: SentCardRecord = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       shortId,
       person: data.person.trim(),
       org: data.org.trim(),
       occasion: data.occasion,
       url,
+      createdAt: new Date().toISOString(),
       views: 0,
       lastOpenedAt: null,
-    });
-    setRecentCards(updated);
+    };
+    syncRecentCards([entry, ...recentCards.filter((item) => item.url !== url)]);
   };
 
   const handleBulkCardsCreated = (records: Omit<SentCardRecord, 'id' | 'createdAt'>[]) => {
-    let list = loadRecentCards();
+    let list = [...recentCards];
     for (let i = records.length - 1; i >= 0; i--) {
       const rec = records[i];
       list = [
@@ -331,7 +432,7 @@ export function App() {
         ...list.filter((item) => item.url !== rec.url),
       ];
     }
-    setRecentCards(saveRecentCardsList(list));
+    syncRecentCards(list);
   };
 
   const handleRefreshStats = async () => {
@@ -348,7 +449,7 @@ export function App() {
           lastOpenedAt: statsMap[item.shortId].lastOpenedAt,
         };
       });
-      setRecentCards(saveRecentCardsList(updated));
+      syncRecentCards(updated);
     } finally {
       setIsRefreshingStats(false);
     }
@@ -384,8 +485,7 @@ export function App() {
   };
 
   const handleClearRecentCards = () => {
-    clearRecentCards();
-    setRecentCards([]);
+    syncRecentCards([]);
   };
 
   const handleShareLine = async () => {
@@ -499,19 +599,42 @@ export function App() {
     );
   }
 
+  // Require authentication on /team
+  if (appMode === 'team') {
+    if (isCheckingAuth) {
+      return (
+        <main className="flex min-h-dvh items-center justify-center bg-[#020710] text-sm text-[#ffe1a4]">
+          {isEn ? 'Checking team session…' : 'กำลังตรวจสอบสิทธิ์เข้าสู่ระบบ…'}
+        </main>
+      );
+    }
+    if (!teamUser) {
+      return (
+        <TeamAuthGate
+          lang={data.lang}
+          onChangeLang={(lang) => handleChange({ lang })}
+          onAuthenticated={handleAuthenticated}
+        />
+      );
+    }
+  }
+
   return (
     <div
       style={{ background: theme.studioGlow }}
       className="min-h-svh transition-all duration-500"
     >
-      {/* Team Workspace Top Bar (shown ONLY on /team) */}
-      {appMode === 'team' && (
+      {/* Team Workspace Top Bar (shown ONLY on /team when signed in) */}
+      {appMode === 'team' && teamUser && (
         <header className="sticky top-0 z-30 border-b border-[#22354f] bg-[#040d1a]/90 backdrop-blur">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <NgiftLogo className="h-7 w-auto" />
               <span className="rounded-full border border-[#d3ac6c]/50 bg-[#1a2b42] px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-[#ffe1ac] uppercase">
-                Team
+                {teamUser.teamName}
+              </span>
+              <span className="hidden text-xs text-[#9eb1c8] sm:inline">
+                {teamUser.name}
               </span>
             </div>
 
@@ -558,6 +681,17 @@ export function App() {
               >
                 {isEn ? 'Public View' : 'หน้า Public'}
               </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void handleLogout();
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#3a4f6b] px-3 py-1.5 text-xs text-[#ffb4b4] transition hover:border-[#ff8e8e] hover:bg-[#3a1218]/40"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                {isEn ? 'Sign Out' : 'ออกจากระบบ'}
+              </button>
             </nav>
           </div>
         </header>
@@ -584,9 +718,10 @@ export function App() {
             onClearAll={handleClearRecentCards}
           />
         </main>
-      ) : appMode === 'team' && teamTab === 'settings' ? (
+      ) : appMode === 'team' && teamTab === 'settings' && teamUser ? (
         <main className="px-4 py-8 sm:px-6">
           <TeamSettingsPanel
+            user={teamUser}
             data={data}
             teamConfig={teamConfig}
             onUpdateTeamConfig={handleUpdateTeamConfig}

@@ -1,9 +1,18 @@
 import { getStore } from '@netlify/blobs';
 import type { Config } from '@netlify/functions';
+import { getAuthenticatedUser } from './_session';
 
 const STORE_NAME = 'ngift-teams';
-const CODE_PATTERN = /^[a-zA-Z0-9_-]{3,32}$/;
-const MAX_PAYLOAD_BYTES = 200_000;
+const MAX_PAYLOAD_BYTES = 350_000;
+
+interface WorkspaceRecord {
+  userId: string;
+  brandKit?: unknown;
+  customDomain?: string;
+  enable3dTilt?: boolean;
+  recentCards?: unknown[];
+  updatedAt: string;
+}
 
 export default async (req: Request): Promise<Response> => {
   const headers = {
@@ -12,24 +21,29 @@ export default async (req: Request): Promise<Response> => {
   };
 
   try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401,
+        headers,
+      });
+    }
+
     const store = getStore(STORE_NAME);
+    const key = `workspace:${user.id}`;
 
     if (req.method === 'GET') {
-      const url = new URL(req.url);
-      const code = (url.searchParams.get('code') || '').trim().toUpperCase();
-      if (!CODE_PATTERN.test(code)) {
-        return new Response(JSON.stringify({ error: 'Invalid team code' }), {
-          status: 400,
-          headers,
-        });
-      }
-
-      const raw = await store.get(`team:${code}`, { type: 'text' });
+      const raw = await store.get(key, { type: 'text' });
       if (!raw) {
-        return new Response(JSON.stringify({ error: 'Team preset not found' }), {
-          status: 404,
-          headers,
-        });
+        return new Response(
+          JSON.stringify({
+            brandKit: null,
+            customDomain: '',
+            enable3dTilt: true,
+            recentCards: [],
+          }),
+          { status: 200, headers },
+        );
       }
 
       return new Response(raw, { status: 200, headers });
@@ -44,17 +58,36 @@ export default async (req: Request): Promise<Response> => {
         });
       }
 
-      const parsed = JSON.parse(raw) as { code?: string };
-      const code = typeof parsed.code === 'string' ? parsed.code.trim().toUpperCase() : '';
-      if (!CODE_PATTERN.test(code)) {
-        return new Response(JSON.stringify({ error: 'Invalid team code' }), {
-          status: 400,
-          headers,
-        });
-      }
+      const patch = JSON.parse(raw) as Partial<WorkspaceRecord>;
+      const existingRaw = await store.get(key, { type: 'text' });
+      const existing = existingRaw
+        ? (JSON.parse(existingRaw) as Partial<WorkspaceRecord>)
+        : {};
 
-      await store.set(`team:${code}`, JSON.stringify({ ...parsed, code, updatedAt: new Date().toISOString() }));
-      return new Response(JSON.stringify({ ok: true, code }), { status: 200, headers });
+      const merged: WorkspaceRecord = {
+        userId: user.id,
+        brandKit: patch.brandKit !== undefined ? patch.brandKit : existing.brandKit ?? null,
+        customDomain:
+          typeof patch.customDomain === 'string'
+            ? patch.customDomain.trim().slice(0, 160)
+            : existing.customDomain ?? '',
+        enable3dTilt:
+          typeof patch.enable3dTilt === 'boolean'
+            ? patch.enable3dTilt
+            : existing.enable3dTilt ?? true,
+        recentCards: Array.isArray(patch.recentCards)
+          ? patch.recentCards.slice(0, 100)
+          : Array.isArray(existing.recentCards)
+            ? existing.recentCards
+            : [],
+        updatedAt: new Date().toISOString(),
+      };
+
+      await store.set(key, JSON.stringify(merged));
+      return new Response(JSON.stringify({ ok: true, updatedAt: merged.updatedAt }), {
+        status: 200,
+        headers,
+      });
     }
 
     return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers });

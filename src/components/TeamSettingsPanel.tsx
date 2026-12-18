@@ -1,17 +1,23 @@
 import { useState } from 'react';
-import { CloudDownload, CloudUpload, Globe, Settings2, Sparkles } from 'lucide-react';
+import { CloudDownload, CloudUpload, Globe, Settings2, ShieldCheck, Sparkles } from 'lucide-react';
 import type { CardData } from '../types/card';
-import { fetchTeamPreset, saveTeamPreset } from '../utils/codec';
+import {
+  fetchMyTeamWorkspace,
+  saveMyTeamWorkspace,
+  type TeamUser,
+} from '../utils/auth';
 import type { BrandKitPreset, TeamWorkspaceConfig } from '../utils/storage';
 
 interface TeamSettingsPanelProps {
+  user: TeamUser;
   data: CardData;
   teamConfig: TeamWorkspaceConfig;
   onUpdateTeamConfig: (patch: Partial<TeamWorkspaceConfig>) => void;
-  onApplyCloudBrandKit: (kit: BrandKitPreset, customDomain?: string) => void;
+  onApplyCloudBrandKit: (kit: BrandKitPreset, customDomain?: string, enable3dTilt?: boolean) => void;
 }
 
 export function TeamSettingsPanel({
+  user,
   data,
   teamConfig,
   onUpdateTeamConfig,
@@ -22,21 +28,11 @@ export function TeamSettingsPanel({
   const [busy, setBusy] = useState(false);
 
   const handleSaveToCloud = async () => {
-    const code = teamConfig.teamCode.trim().toUpperCase();
-    if (!/^[A-Z0-9_-]{3,32}$/.test(code)) {
-      setStatus(
-        isEn
-          ? 'Team code must be 3–32 letters, numbers, - or _.'
-          : 'รหัสทีมต้องเป็นตัวอักษรอังกฤษ/ตัวเลข 3–32 ตัว (เช่น GLOVETEX2027)',
-      );
-      return;
-    }
-
     setBusy(true);
     setStatus('');
-    const ok = await saveTeamPreset({
-      code,
+    const ok = await saveMyTeamWorkspace({
       customDomain: teamConfig.customDomain.trim(),
+      enable3dTilt: teamConfig.enable3dTilt,
       brandKit: {
         rep: data.rep,
         occasion: data.occasion,
@@ -49,34 +45,32 @@ export function TeamSettingsPanel({
     setStatus(
       ok
         ? isEn
-          ? `Saved Team Brand Kit to cloud under code "${code}".`
-          : `บันทึก Brand Kit ของทีมขึ้นคลาวด์ด้วยรหัส "${code}" เรียบร้อยแล้ว`
+          ? 'Saved your private Brand Kit & settings to your account.'
+          : 'บันทึก Brand Kit และการตั้งค่าขึ้นบัญชีของคุณเรียบร้อยแล้ว'
         : isEn
-          ? 'Cloud sync works when deployed on Netlify.'
-          : 'การซิงก์ขึ้นคลาวด์จะทำงานเมื่ออยู่บน Netlify (ไม่สามารถเชื่อมต่อ /api/team ได้)',
+          ? 'Cloud sync failed. Please check your session and try again.'
+          : 'ไม่สามารถบันทึกขึ้นคลาวด์ได้ กรุณาลองใหม่อีกครั้ง',
     );
   };
 
   const handleLoadFromCloud = async () => {
-    const code = teamConfig.teamCode.trim().toUpperCase();
-    if (!code) return;
     setBusy(true);
     setStatus('');
-    const preset = await fetchTeamPreset(code);
+    const workspace = await fetchMyTeamWorkspace();
     setBusy(false);
-    if (!preset) {
+    if (!workspace || !workspace.brandKit) {
       setStatus(
         isEn
-          ? `No Team Brand Kit found for code "${code}".`
-          : `ไม่พบ Brand Kit สำหรับรหัสทีม "${code}"`,
+          ? 'No saved Brand Kit found in your account yet.'
+          : 'ยังไม่มี Brand Kit ที่บันทึกไว้ในบัญชีนี้',
       );
       return;
     }
-    onApplyCloudBrandKit(preset.brandKit, preset.customDomain);
+    onApplyCloudBrandKit(workspace.brandKit, workspace.customDomain, workspace.enable3dTilt);
     setStatus(
       isEn
-        ? `Loaded Team Brand Kit "${code}" into your Studio!`
-        : `โหลด Brand Kit ของทีม "${code}" เข้าหน้า Studio เรียบร้อยแล้ว`,
+        ? 'Synced your Brand Kit from your account!'
+        : 'ซิงก์ Brand Kit จากบัญชีของคุณเข้าหน้า Studio เรียบร้อยแล้ว',
     );
   };
 
@@ -85,35 +79,37 @@ export function TeamSettingsPanel({
       <div>
         <h2 className="flex items-center gap-2 text-xl font-semibold text-[#fff5df]">
           <Settings2 className="h-5 w-5 text-[#f1cb94]" />
-          {isEn ? 'Team Workspace & Enterprise Settings' : 'ตั้งค่าทีมและแบรนด์องค์กร (Team Settings)'}
+          {isEn ? 'Team Account & Workspace Settings' : 'ตั้งค่าบัญชีและแบรนด์องค์กร (Team Settings)'}
         </h2>
         <p className="mt-1 text-sm text-[#9eb1c8]">
           {isEn
-            ? 'Share one Brand Kit across your entire sales team, configure custom domains, and enable premium 3D card effects.'
-            : 'แชร์ชุด Brand Kit ร่วมกันทั้งทีมขาย ตั้งค่าโดเมนองค์กร และเปิดเอฟเฟกต์การ์ด 3D'}
+            ? 'Your Brand Kit, custom domain, and tracking history are privately synced to your signed-in account.'
+            : 'ข้อมูล Brand Kit โดเมนองค์กร และประวัติติดตามผลจะซิงก์เป็นส่วนตัวเฉพาะบัญชีที่เข้าสู่ระบบอยู่'}
         </p>
       </div>
 
-      {/* Team Cloud Brand Kit Sync */}
+      {/* Signed-in Account Card + Private Cloud Sync */}
       <div className="rounded-2xl border border-[#22354f] bg-[#0b1a2e] p-4">
-        <label htmlFor="teamCode" className="block text-sm font-medium text-[#fff5df]">
-          {isEn ? 'Team Sync Code (Shared Brand Kit)' : 'รหัสทีม (Team Code สำหรับซิงก์ Brand Kit ร่วมกัน)'}
-        </label>
-        <p className="mt-0.5 text-xs text-[#8ea3bc]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-[#fff5df]">
+              <ShieldCheck className="h-4 w-4 text-[#f1cb94]" />
+              {user.name} · <span className="text-[#ffe1ac]">{user.teamName}</span>
+            </div>
+            <div className="mt-0.5 text-xs text-[#8ea3bc]">{user.email}</div>
+          </div>
+          <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+            {isEn ? 'Private Workspace' : 'แยกข้อมูลส่วนตัว'}
+          </span>
+        </div>
+
+        <p className="mt-3 text-xs text-[#94a7be]">
           {isEn
-            ? 'Save your current logo, box style, and default wishes to Netlify Blobs so teammates can load them with one code.'
-            : 'บันทึกโลโก้ กล่องของขวัญ และคำอวยพรมาตรฐานไว้บน Netlify Blobs เพื่อให้ทีมงานคนอื่นกรอกรหัสเดียวกันแล้วโหลดใช้ได้ทันที'}
+            ? 'Save your current logo, box style, and default wishes to your private cloud workspace so they load automatically on any device.'
+            : 'บันทึกโลโก้ กล่องของขวัญ และคำอวยพรมาตรฐานไว้ในบัญชีของคุณ เพื่อให้โหลดใช้อัตโนมัติได้จากทุกเครื่องโดยไม่ปะปนกับผู้อื่น'}
         </p>
 
-        <div className="mt-3 flex flex-wrap gap-2">
-          <input
-            id="teamCode"
-            value={teamConfig.teamCode}
-            onChange={(e) => onUpdateTeamConfig({ teamCode: e.target.value.toUpperCase() })}
-            placeholder="e.g. GLOVETEX-2027"
-            className="min-w-[200px] flex-1 rounded-xl border border-[#3a4d66] bg-[#071324] px-3.5 py-2 text-sm uppercase text-white placeholder-[#677d99] focus:border-[#f1cb94] focus:outline-none"
-          />
-
+        <div className="mt-3.5 flex flex-wrap gap-2">
           <button
             type="button"
             disabled={busy}
@@ -123,7 +119,7 @@ export function TeamSettingsPanel({
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#526c8a] px-3.5 py-2 text-xs font-medium text-[#dce6f5] hover:border-[#f1cb94] disabled:opacity-60"
           >
             <CloudDownload className="h-4 w-4" />
-            {isEn ? 'Load Team Kit' : 'โหลดชุดทีม'}
+            {isEn ? 'Sync from Account' : 'โหลดจากบัญชี'}
           </button>
 
           <button
@@ -135,7 +131,7 @@ export function TeamSettingsPanel({
             className="btn-gold inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-60"
           >
             <CloudUpload className="h-4 w-4" />
-            {isEn ? 'Save to Team' : 'บันทึกขึ้นทีม'}
+            {isEn ? 'Save to Account' : 'บันทึกขึ้นบัญชี'}
           </button>
         </div>
 

@@ -2,7 +2,8 @@ import type { CardData, CardDesign, CardOccasion, SentCardRecord } from '../type
 
 const BRAND_KIT_KEY = 'ngift:brand-kit:v1';
 const RECENT_CARDS_KEY = 'ngift:recent-cards:v1';
-const MAX_RECENT = 10;
+const TEAM_CONFIG_KEY = 'ngift:team-config:v1';
+const MAX_RECENT = 100;
 
 export interface BrandKitPreset {
   rep: string;
@@ -10,6 +11,36 @@ export interface BrandKitPreset {
   design: CardDesign;
   greetingMode: 'standard' | 'custom';
   customMessage: string;
+}
+
+export interface TeamWorkspaceConfig {
+  teamCode: string;
+  customDomain: string;
+  enable3dTilt: boolean;
+}
+
+export const DEFAULT_TEAM_CONFIG: TeamWorkspaceConfig = {
+  teamCode: '',
+  customDomain: '',
+  enable3dTilt: true,
+};
+
+export function loadTeamConfig(): TeamWorkspaceConfig {
+  try {
+    const raw = window.localStorage.getItem(TEAM_CONFIG_KEY);
+    if (!raw) return { ...DEFAULT_TEAM_CONFIG };
+    return { ...DEFAULT_TEAM_CONFIG, ...(JSON.parse(raw) as Partial<TeamWorkspaceConfig>) };
+  } catch {
+    return { ...DEFAULT_TEAM_CONFIG };
+  }
+}
+
+export function saveTeamConfig(cfg: TeamWorkspaceConfig): void {
+  try {
+    window.localStorage.setItem(TEAM_CONFIG_KEY, JSON.stringify(cfg));
+  } catch {
+    // Ignore
+  }
 }
 
 export function loadBrandKit(): BrandKitPreset | null {
@@ -56,7 +87,19 @@ export function loadRecentCards(): SentCardRecord[] {
   }
 }
 
-export function addRecentCard(record: Omit<SentCardRecord, 'id' | 'createdAt'>): SentCardRecord[] {
+export function saveRecentCardsList(list: SentCardRecord[]): SentCardRecord[] {
+  const trimmed = list.slice(0, MAX_RECENT);
+  try {
+    window.localStorage.setItem(RECENT_CARDS_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Ignore
+  }
+  return trimmed;
+}
+
+export function addRecentCard(
+  record: Omit<SentCardRecord, 'id' | 'createdAt'>,
+): SentCardRecord[] {
   const existing = loadRecentCards().filter((item) => item.url !== record.url);
   const next: SentCardRecord[] = [
     {
@@ -67,12 +110,7 @@ export function addRecentCard(record: Omit<SentCardRecord, 'id' | 'createdAt'>):
     ...existing,
   ].slice(0, MAX_RECENT);
 
-  try {
-    window.localStorage.setItem(RECENT_CARDS_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore
-  }
-  return next;
+  return saveRecentCardsList(next);
 }
 
 export function clearRecentCards(): void {

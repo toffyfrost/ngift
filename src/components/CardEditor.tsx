@@ -31,6 +31,7 @@ import { processLogoFile } from '../utils/designArt';
 import { NgiftLogo } from './NgiftLogo';
 
 interface CardEditorProps {
+  mode: 'public' | 'team';
   data: CardData;
   statusMsg: string;
   manualUrl: string;
@@ -52,6 +53,7 @@ interface CardEditorProps {
 }
 
 export function CardEditor({
+  mode,
   data,
   statusMsg,
   manualUrl,
@@ -389,28 +391,30 @@ export function CardEditor({
                   </small>
                 </div>
 
-                {/* Brand Kit Preset Actions */}
-                <div className="flex flex-wrap items-center gap-2 border-t border-[#22354f] pt-3">
-                  <button
-                    type="button"
-                    onClick={onSaveBrandKit}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d3ac6c]/50 bg-[#14273e] px-3 py-1.5 text-xs font-medium text-[#ffe1ac] transition hover:border-[#f1cb94] hover:bg-[#1c3452]"
-                  >
-                    <BookmarkCheck className="h-3.5 w-3.5" />
-                    {copy.savePresetBtn}
-                  </button>
-
-                  {hasBrandKit && (
+                {/* Brand Kit Preset Actions (Team only) */}
+                {mode === 'team' && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#22354f] pt-3">
                     <button
                       type="button"
-                      onClick={onClearBrandKit}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-[#94a7be] transition hover:text-[#ffb4b4]"
+                      onClick={onSaveBrandKit}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d3ac6c]/50 bg-[#14273e] px-3 py-1.5 text-xs font-medium text-[#ffe1ac] transition hover:border-[#f1cb94] hover:bg-[#1c3452]"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      {copy.clearPresetBtn}
+                      <BookmarkCheck className="h-3.5 w-3.5" />
+                      {copy.savePresetBtn}
                     </button>
-                  )}
-                </div>
+
+                    {hasBrandKit && (
+                      <button
+                        type="button"
+                        onClick={onClearBrandKit}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-[#94a7be] transition hover:text-[#ffb4b4]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {copy.clearPresetBtn}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </motion.div>
           )}
@@ -530,8 +534,8 @@ export function CardEditor({
         />
       )}
 
-      {/* Recently Created Links History */}
-      {recentCards.length > 0 && (
+      {/* Recently Created Links History (Team only) */}
+      {mode === 'team' && recentCards.length > 0 && (
         <div className="mt-5 rounded-2xl border border-[#2c4059] bg-[#081424]/80 px-4 py-3">
           <button
             type="button"

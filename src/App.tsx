@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BarChart3, FileSpreadsheet, Settings2, Sparkles } from 'lucide-react';
+import { BulkCsvPanel } from './components/BulkCsvPanel';
 import { CardEditor } from './components/CardEditor';
 import { GiftCard } from './components/GiftCard';
+import { NgiftLogo } from './components/NgiftLogo';
+import { TeamSettingsPanel } from './components/TeamSettingsPanel';
+import { TrackingDashboard } from './components/TrackingDashboard';
 import {
   COPY,
   DEFAULT_DESIGN,
@@ -10,7 +15,13 @@ import {
   type CardStage,
   type SentCardRecord,
 } from './types/card';
-import { createShareLink, decodeGiftHash, fetchShortCard, shareViaLine } from './utils/codec';
+import {
+  createShareLink,
+  decodeGiftHash,
+  fetchCardStats,
+  fetchShortCard,
+  shareViaLine,
+} from './utils/codec';
 import { renderDesignArt } from './utils/designArt';
 import { exportCardCoverPng, exportGreetingWishPng } from './utils/exportPng';
 import { playOpenChime, playRevealChord } from './utils/sound';
@@ -20,11 +31,23 @@ import {
   clearRecentCards,
   loadBrandKit,
   loadRecentCards,
+  loadTeamConfig,
   saveBrandKit,
+  saveRecentCardsList,
+  saveTeamConfig,
+  type BrandKitPreset,
+  type TeamWorkspaceConfig,
 } from './utils/storage';
 
-function buildInitialData(): CardData {
-  const saved = loadBrandKit();
+type TeamTab = 'studio' | 'bulk' | 'tracking' | 'settings';
+
+function isTeamRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname.toLowerCase().startsWith('/team');
+}
+
+function buildInitialData(isTeam: boolean): CardData {
+  const saved = isTeam ? loadBrandKit() : null;
   return {
     person: '',
     org: '',
@@ -38,7 +61,11 @@ function buildInitialData(): CardData {
 }
 
 export function App() {
-  const [data, setData] = useState<CardData>(() => buildInitialData());
+  const [appMode] = useState<'public' | 'team'>(() => (isTeamRoute() ? 'team' : 'public'));
+  const [teamTab, setTeamTab] = useState<TeamTab>('studio');
+  const [teamConfig, setTeamConfig] = useState<TeamWorkspaceConfig>(() => loadTeamConfig());
+
+  const [data, setData] = useState<CardData>(() => buildInitialData(appMode === 'team'));
   const [artUrl, setArtUrl] = useState<string>('/gift.webp');
   const [isViewer, setIsViewer] = useState(false);
   const [isLoadingCard, setIsLoadingCard] = useState(false);
@@ -54,8 +81,11 @@ export function App() {
   const [wishStatus, setWishStatus] = useState('');
   const [hasBrandKit, setHasBrandKit] = useState(() => Boolean(loadBrandKit()));
   const [recentCards, setRecentCards] = useState<SentCardRecord[]>(() => loadRecentCards());
+  const [isRefreshingStats, setIsRefreshingStats] = useState(false);
 
   const theme = OCCASION_THEMES[data.occasion];
+  const isEn = data.lang === 'en';
+  const effectiveCustomDomain = appMode === 'team' ? teamConfig.customDomain : '';
 
   // Re-render custom hand/glove & gift box artwork whenever design changes
   useEffect(() => {
@@ -138,6 +168,37 @@ export function App() {
     setManualUrl('');
   };
 
+  const handleUpdateTeamConfig = (patch: Partial<TeamWorkspaceConfig>) => {
+    setTeamConfig((prev) => {
+      const next = { ...prev, ...patch };
+      saveTeamConfig(next);
+      return next;
+    });
+  };
+
+  const handleApplyCloudBrandKit = (kit: BrandKitPreset, customDomain?: string) => {
+    setData((prev) => ({
+      ...prev,
+      rep: kit.rep ?? prev.rep,
+      occasion: kit.occasion ?? prev.occasion,
+      greetingMode: kit.greetingMode ?? prev.greetingMode,
+      customMessage: kit.customMessage ?? prev.customMessage,
+      design: { ...DEFAULT_DESIGN, ...kit.design },
+    }));
+    saveBrandKit({
+      ...data,
+      rep: kit.rep ?? data.rep,
+      occasion: kit.occasion ?? data.occasion,
+      greetingMode: kit.greetingMode ?? data.greetingMode,
+      customMessage: kit.customMessage ?? data.customMessage,
+      design: { ...DEFAULT_DESIGN, ...kit.design },
+    });
+    setHasBrandKit(true);
+    if (typeof customDomain === 'string') {
+      handleUpdateTeamConfig({ customDomain });
+    }
+  };
+
   const handleSaveBrandKit = () => {
     saveBrandKit(data);
     setHasBrandKit(true);
@@ -194,14 +255,54 @@ export function App() {
     setStage('front');
   };
 
-  const recordRecent = (url: string) => {
+  const recordRecent = (url: string, shortId?: string) => {
+    if (appMode !== 'team') return;
     const updated = addRecentCard({
+      shortId,
       person: data.person.trim(),
       org: data.org.trim(),
       occasion: data.occasion,
       url,
+      views: 0,
+      lastOpenedAt: null,
     });
     setRecentCards(updated);
+  };
+
+  const handleBulkCardsCreated = (records: Omit<SentCardRecord, 'id' | 'createdAt'>[]) => {
+    let list = loadRecentCards();
+    for (let i = records.length - 1; i >= 0; i--) {
+      const rec = records[i];
+      list = [
+        {
+          ...rec,
+          id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          createdAt: new Date().toISOString(),
+        },
+        ...list.filter((item) => item.url !== rec.url),
+      ];
+    }
+    setRecentCards(saveRecentCardsList(list));
+  };
+
+  const handleRefreshStats = async () => {
+    const ids = recentCards.map((r) => r.shortId).filter((x): x is string => Boolean(x));
+    if (ids.length === 0) return;
+    setIsRefreshingStats(true);
+    try {
+      const statsMap = await fetchCardStats(ids);
+      const updated = recentCards.map((item) => {
+        if (!item.shortId || !statsMap[item.shortId]) return item;
+        return {
+          ...item,
+          views: statsMap[item.shortId].views,
+          lastOpenedAt: statsMap[item.shortId].lastOpenedAt,
+        };
+      });
+      setRecentCards(saveRecentCardsList(updated));
+    } finally {
+      setIsRefreshingStats(false);
+    }
   };
 
   const handleCopyLink = async () => {
@@ -209,8 +310,8 @@ export function App() {
     setIsCreatingLink(true);
     setStatusMsg(COPY[data.lang].creatingLinkMsg);
     try {
-      const { url, isShort } = await createShareLink(data);
-      recordRecent(url);
+      const { url, shortId, isShort } = await createShareLink(data, effectiveCustomDomain);
+      recordRecent(url, shortId);
       try {
         await navigator.clipboard.writeText(url);
         setStatusMsg(isShort ? COPY[data.lang].copiedShortMsg : COPY[data.lang].copiedHashMsg);
@@ -249,8 +350,8 @@ export function App() {
     setIsCreatingLink(true);
     setStatusMsg(COPY[data.lang].creatingLinkMsg);
     try {
-      const { url } = await createShareLink(data);
-      recordRecent(url);
+      const { url, shortId } = await createShareLink(data, effectiveCustomDomain);
+      recordRecent(url, shortId);
       setManualUrl(url);
       if (isMobile) {
         shareViaLine(url, data.lang, data.occasion);
@@ -309,80 +410,193 @@ export function App() {
     );
   }
 
+  // Recipient full-screen viewer
+  if (isViewer) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-[#020710] p-0">
+        <div className="flex w-full justify-center">
+          <GiftCard
+            data={data}
+            artUrl={artUrl}
+            isViewer={true}
+            stage={stage}
+            burstKey={burstKey}
+            soundEnabled={soundEnabled}
+            enable3dTilt={false}
+            isSavingWish={isSavingWish}
+            wishStatus={wishStatus}
+            onToggleSound={() => setSoundEnabled((s) => !s)}
+            onOpenGift={handleOpenGift}
+            onFinishStory={handleFinishStory}
+            onReplay={handleReplay}
+            onSaveWish={() => {
+              void handleSaveWish();
+            }}
+          />
+        </div>
+
+        {canReturnToEditor && (
+          <button
+            type="button"
+            onClick={handleBackToEditor}
+            className="fixed top-3 left-3 z-30 cursor-pointer rounded-full border border-[#b7a37e]/50 bg-[#081525]/95 px-3.5 py-1.5 text-xs font-medium text-[#efd5ac] backdrop-blur transition hover:border-[#f1cb94] hover:text-white"
+          >
+            {COPY[data.lang].editBackBtn}
+          </button>
+        )}
+      </main>
+    );
+  }
+
   return (
-    <main
-      style={!isViewer ? { background: theme.studioGlow } : undefined}
-      className={
-        isViewer
-          ? 'flex min-h-dvh items-center justify-center bg-[#020710] p-0'
-          : 'flex min-h-svh flex-col items-center justify-center gap-10 px-[6%] py-8 transition-all duration-500 md:flex-row md:items-start md:gap-[clamp(28px,6vw,96px)] md:px-[5%] md:py-10'
-      }
+    <div
+      style={{ background: theme.studioGlow }}
+      className="min-h-svh transition-all duration-500"
     >
-      {!isViewer && (
-        <CardEditor
-          data={data}
-          statusMsg={statusMsg}
-          manualUrl={manualUrl}
-          isCreatingLink={isCreatingLink}
-          isSavingPng={isSavingPng}
-          hasBrandKit={hasBrandKit}
-          recentCards={recentCards}
-          onChange={handleChange}
-          onDesignChange={handleDesignChange}
-          onStatusMsg={setStatusMsg}
-          onSaveBrandKit={handleSaveBrandKit}
-          onClearBrandKit={handleClearBrandKit}
-          onCopyRecentUrl={(url) => {
-            void handleCopyRecentUrl(url);
-          }}
-          onClearRecentCards={handleClearRecentCards}
-          onPreview={handlePreview}
-          onCopyLink={() => {
-            void handleCopyLink();
-          }}
-          onShareLine={() => {
-            void handleShareLine();
-          }}
-          onSavePng={() => {
-            void handleSavePng();
-          }}
-        />
+      {/* Team Workspace Top Bar (shown ONLY on /team) */}
+      {appMode === 'team' && (
+        <header className="sticky top-0 z-30 border-b border-[#22354f] bg-[#040d1a]/90 backdrop-blur">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-3">
+              <NgiftLogo className="h-7 w-auto" />
+              <span className="rounded-full border border-[#d3ac6c]/50 bg-[#1a2b42] px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-[#ffe1ac] uppercase">
+                Team
+              </span>
+            </div>
+
+            <nav aria-label="Team workspace tabs" className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'studio', label: isEn ? 'Card Studio' : 'สร้างการ์ด', icon: Sparkles },
+                  { id: 'bulk', label: isEn ? 'Bulk CSV' : 'สร้างจาก CSV', icon: FileSpreadsheet },
+                  {
+                    id: 'tracking',
+                    label: isEn ? `Tracking (${recentCards.length})` : `ติดตามผล (${recentCards.length})`,
+                    icon: BarChart3,
+                  },
+                  { id: 'settings', label: isEn ? 'Team Settings' : 'ตั้งค่าทีม', icon: Settings2 },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = teamTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setTeamTab(tab.id);
+                      if (tab.id === 'tracking' && recentCards.length > 0) {
+                        void handleRefreshStats();
+                      }
+                    }}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? 'bg-[#f1cb94] text-[#0c1a2e]'
+                        : 'text-[#aabbcf] hover:bg-[#10233b] hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+
+              <a
+                href="/"
+                className="ml-1 rounded-full border border-[#3a4f6b] px-3 py-1.5 text-xs text-[#9eb1c8] transition hover:border-[#f1cb94] hover:text-white"
+              >
+                {isEn ? 'Public View' : 'หน้า Public'}
+              </a>
+            </nav>
+          </div>
+        </header>
       )}
 
-      <div
-        className={
-          isViewer ? 'flex w-full justify-center' : 'hidden md:sticky md:top-[5vh] md:block'
-        }
-      >
-        <GiftCard
-          data={data}
-          artUrl={artUrl}
-          isViewer={isViewer}
-          stage={stage}
-          burstKey={burstKey}
-          soundEnabled={soundEnabled}
-          isSavingWish={isSavingWish}
-          wishStatus={wishStatus}
-          onToggleSound={() => setSoundEnabled((s) => !s)}
-          onOpenGift={handleOpenGift}
-          onFinishStory={handleFinishStory}
-          onReplay={handleReplay}
-          onSaveWish={() => {
-            void handleSaveWish();
-          }}
-        />
-      </div>
+      {/* Main Content */}
+      {appMode === 'team' && teamTab === 'bulk' ? (
+        <main className="px-4 py-8 sm:px-6">
+          <BulkCsvPanel
+            baseData={data}
+            customDomain={effectiveCustomDomain}
+            onCardsCreated={handleBulkCardsCreated}
+          />
+        </main>
+      ) : appMode === 'team' && teamTab === 'tracking' ? (
+        <main className="px-4 py-8 sm:px-6">
+          <TrackingDashboard
+            lang={data.lang}
+            records={recentCards}
+            isRefreshing={isRefreshingStats}
+            onRefreshStats={() => {
+              void handleRefreshStats();
+            }}
+            onClearAll={handleClearRecentCards}
+          />
+        </main>
+      ) : appMode === 'team' && teamTab === 'settings' ? (
+        <main className="px-4 py-8 sm:px-6">
+          <TeamSettingsPanel
+            data={data}
+            teamConfig={teamConfig}
+            onUpdateTeamConfig={handleUpdateTeamConfig}
+            onApplyCloudBrandKit={handleApplyCloudBrandKit}
+          />
+        </main>
+      ) : (
+        <main className="flex min-h-[calc(100svh-57px)] flex-col items-center justify-center gap-10 px-[6%] py-8 md:flex-row md:items-start md:gap-[clamp(28px,6vw,96px)] md:px-[5%] md:py-10">
+          <CardEditor
+            mode={appMode}
+            data={data}
+            statusMsg={statusMsg}
+            manualUrl={manualUrl}
+            isCreatingLink={isCreatingLink}
+            isSavingPng={isSavingPng}
+            hasBrandKit={hasBrandKit}
+            recentCards={appMode === 'team' ? recentCards : []}
+            onChange={handleChange}
+            onDesignChange={handleDesignChange}
+            onStatusMsg={setStatusMsg}
+            onSaveBrandKit={handleSaveBrandKit}
+            onClearBrandKit={handleClearBrandKit}
+            onCopyRecentUrl={(url) => {
+              void handleCopyRecentUrl(url);
+            }}
+            onClearRecentCards={handleClearRecentCards}
+            onPreview={handlePreview}
+            onCopyLink={() => {
+              void handleCopyLink();
+            }}
+            onShareLine={() => {
+              void handleShareLine();
+            }}
+            onSavePng={() => {
+              void handleSavePng();
+            }}
+          />
 
-      {isViewer && canReturnToEditor && (
-        <button
-          type="button"
-          onClick={handleBackToEditor}
-          className="fixed top-3 left-3 z-30 cursor-pointer rounded-full border border-[#b7a37e]/50 bg-[#081525]/95 px-3.5 py-1.5 text-xs font-medium text-[#efd5ac] backdrop-blur transition hover:border-[#f1cb94] hover:text-white"
-        >
-          {COPY[data.lang].editBackBtn}
-        </button>
+          <div className="hidden md:sticky md:top-[84px] md:block">
+            <GiftCard
+              data={data}
+              artUrl={artUrl}
+              isViewer={false}
+              stage={stage}
+              burstKey={burstKey}
+              soundEnabled={soundEnabled}
+              enable3dTilt={appMode === 'team' ? teamConfig.enable3dTilt : false}
+              isSavingWish={isSavingWish}
+              wishStatus={wishStatus}
+              onToggleSound={() => setSoundEnabled((s) => !s)}
+              onOpenGift={handleOpenGift}
+              onFinishStory={handleFinishStory}
+              onReplay={handleReplay}
+              onSaveWish={() => {
+                void handleSaveWish();
+              }}
+            />
+          </div>
+        </main>
       )}
-    </main>
+    </div>
   );
 }
 

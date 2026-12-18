@@ -8,6 +8,7 @@ import {
   type CardLanguage,
   type CardOccasion,
 } from '../types/card';
+import type { BrandKitPreset } from './storage';
 
 interface EncodedPayloadV2 {
   p: string;
@@ -17,6 +18,18 @@ interface EncodedPayloadV2 {
   t?: CardOccasion;
   m?: string;
   d?: [number, number, number, number]; // [hand, box, icon, logoSize]
+}
+
+export interface CardStats {
+  views: number;
+  lastOpenedAt: string | null;
+}
+
+export interface TeamCloudPreset {
+  code: string;
+  customDomain?: string;
+  brandKit: BrandKitPreset;
+  updatedAt?: string;
 }
 
 function toBase64Url(str: string): string {
@@ -72,7 +85,15 @@ function sanitizeDesign(raw: Partial<CardDesign> | undefined): CardDesign {
   return { hand, box, icon, logo, logoSize };
 }
 
-export function encodeGiftHashLink(data: CardData): string {
+function resolveBaseOrigin(customDomain?: string): string {
+  const trimmed = (customDomain || '').trim().replace(/\/+$/, '');
+  if (trimmed && /^https?:\/\/.+/i.test(trimmed)) {
+    return trimmed;
+  }
+  return window.location.origin;
+}
+
+export function encodeGiftHashLink(data: CardData, customDomain?: string): string {
   const { hand, box, icon, logoSize } = data.design;
   const hasDesign = hand !== 0 || box !== 0 || icon !== 0 || logoSize !== 100;
   const customMessage = data.greetingMode === 'custom' ? data.customMessage.trim() : '';
@@ -87,11 +108,14 @@ export function encodeGiftHashLink(data: CardData): string {
     ...(hasDesign ? { d: [hand, box, icon, logoSize] } : {}),
   };
 
-  const base = `${window.location.origin}${window.location.pathname}`;
-  return `${base}#gift=${toBase64Url(JSON.stringify(payload))}`;
+  const base = resolveBaseOrigin(customDomain);
+  return `${base}/#gift=${toBase64Url(JSON.stringify(payload))}`;
 }
 
-export async function createShareLink(data: CardData): Promise<{ url: string; isShort: boolean }> {
+export async function createShareLink(
+  data: CardData,
+  customDomain?: string,
+): Promise<{ url: string; shortId?: string; isShort: boolean }> {
   const cleanPayload = {
     person: data.person.trim(),
     org: data.org.trim(),
@@ -112,8 +136,10 @@ export async function createShareLink(data: CardData): Promise<{ url: string; is
     if (res.ok) {
       const json = (await res.json()) as { id?: string };
       if (json.id && /^[a-zA-Z0-9_-]{10,24}$/.test(json.id)) {
+        const base = resolveBaseOrigin(customDomain);
         return {
-          url: `${window.location.origin}/?g=${json.id}`,
+          url: `${base}/?g=${json.id}`,
+          shortId: json.id,
           isShort: true,
         };
       }
@@ -123,7 +149,7 @@ export async function createShareLink(data: CardData): Promise<{ url: string; is
   }
 
   return {
-    url: encodeGiftHashLink(data),
+    url: encodeGiftHashLink(data, customDomain),
     isShort: false,
   };
 }
@@ -162,6 +188,42 @@ export async function fetchShortCard(id: string): Promise<CardData | null> {
     };
   } catch {
     return null;
+  }
+}
+
+export async function fetchCardStats(ids: string[]): Promise<Record<string, CardStats>> {
+  const unique = Array.from(new Set(ids.filter(Boolean))).slice(0, 100);
+  if (unique.length === 0) return {};
+  try {
+    const res = await fetch(`/api/gift?stats=${encodeURIComponent(unique.join(','))}`);
+    if (!res.ok) return {};
+    const json = (await res.json()) as { stats?: Record<string, CardStats> };
+    return json.stats ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export async function fetchTeamPreset(code: string): Promise<TeamCloudPreset | null> {
+  try {
+    const res = await fetch(`/api/team?code=${encodeURIComponent(code.trim().toUpperCase())}`);
+    if (!res.ok) return null;
+    return (await res.json()) as TeamCloudPreset;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveTeamPreset(payload: TeamCloudPreset): Promise<boolean> {
+  try {
+    const res = await fetch('/api/team', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 

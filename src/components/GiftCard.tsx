@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import {
@@ -18,6 +18,7 @@ interface GiftCardProps {
   stage: CardStage;
   burstKey: number;
   soundEnabled: boolean;
+  enable3dTilt?: boolean;
   isSavingWish: boolean;
   wishStatus: string;
   onToggleSound: () => void;
@@ -34,6 +35,7 @@ export function GiftCard({
   stage,
   burstKey,
   soundEnabled,
+  enable3dTilt = false,
   isSavingWish,
   wishStatus,
   onToggleSound,
@@ -63,6 +65,7 @@ export function GiftCard({
   const mascot = MASCOT_ICONS[data.design.icon] || '';
 
   const [storyIndex, setStoryIndex] = useState(0);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
 
   useEffect(() => {
     if (stage !== 'story') {
@@ -92,10 +95,33 @@ export function GiftCard({
 
   const isOpened = stage !== 'front';
 
+  const handleMouseMove = (e: MouseEvent<HTMLElement>) => {
+    if (!enable3dTilt || isViewer) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({ rx: -py * 8, ry: px * 8 });
+  };
+
+  const handleMouseLeave = () => {
+    if (tilt.rx !== 0 || tilt.ry !== 0) setTilt({ rx: 0, ry: 0 });
+  };
+
   return (
-    <section
+    <motion.section
       aria-label="Interactive Gift Card"
-      style={{ backgroundColor: theme.cardBg }}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      animate={
+        enable3dTilt && !isViewer
+          ? { rotateX: tilt.rx, rotateY: tilt.ry }
+          : { rotateX: 0, rotateY: 0 }
+      }
+      transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+      style={{
+        backgroundColor: theme.cardBg,
+        transformPerspective: 1000,
+      }}
       className={
         isViewer
           ? 'relative isolate h-dvh min-h-[600px] w-full max-w-[620px] overflow-hidden text-center transition-colors duration-500'
@@ -375,6 +401,6 @@ export function GiftCard({
           </motion.div>
         )}
       </AnimatePresence>
-    </section>
+    </motion.section>
   );
 }

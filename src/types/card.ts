@@ -27,11 +27,14 @@ export interface CardData {
 
 export interface SentCardRecord {
   id: string;
+  shortId?: string;
   person: string;
   org: string;
   occasion: CardOccasion;
   url: string;
   createdAt: string;
+  views?: number;
+  lastOpenedAt?: string | null;
 }
 
 export interface OccasionTheme {

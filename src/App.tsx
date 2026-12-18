@@ -7,6 +7,7 @@ import {
   Settings2,
   Shield,
   Sparkles,
+  Users,
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { BulkCsvPanel } from './components/BulkCsvPanel';
@@ -681,6 +682,30 @@ export function App() {
       style={{ background: theme.studioGlow }}
       className="min-h-svh transition-all duration-500"
     >
+      {/* Public Top Navigation Bar (allows quick access to /team without typing URL) */}
+      {appMode === 'public' && (
+        <header className="sticky top-0 z-30 border-b border-[#22354f]/70 bg-[#040d1a]/80 backdrop-blur">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+            <div className="flex items-center gap-2.5">
+              <NgiftLogo className="h-7 w-auto" />
+              <span className="rounded-full border border-[#3a4f6b] bg-[#0e1f36] px-2.5 py-0.5 text-[11px] font-medium text-[#aabbcf]">
+                Public
+              </span>
+            </div>
+
+            <nav aria-label="Primary navigation" className="flex items-center gap-2">
+              <a
+                href="/team"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#d3ac6c]/55 bg-[#12263f] px-3.5 py-1.5 text-xs font-semibold text-[#ffe3b0] transition hover:border-[#f1cb94] hover:bg-[#1a3454] hover:text-white"
+              >
+                <Users className="h-3.5 w-3.5 text-[#f1cb94]" />
+                {isEn ? 'Team Workspace' : 'สำหรับทีม (Team)'}
+              </a>
+            </nav>
+          </div>
+        </header>
+      )}
+
       {/* Team Workspace Top Bar (shown ONLY on /team when signed in) */}
       {appMode === 'team' && teamUser && (
         <header className="sticky top-0 z-30 border-b border-[#22354f] bg-[#040d1a]/90 backdrop-blur">

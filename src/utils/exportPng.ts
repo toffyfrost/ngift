@@ -53,7 +53,11 @@ function downloadBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
 
-export async function exportCardCoverPng(data: CardData, artUrl: string): Promise<void> {
+export async function exportCardCoverPng(
+  data: CardData,
+  artUrl: string,
+  options?: { previewOnly?: boolean },
+): Promise<string> {
   const theme = OCCASION_THEMES[data.occasion];
   const demo = DEMO_DATA[data.lang];
   const recipient = data.person.trim() || demo.person;
@@ -150,14 +154,21 @@ export async function exportCardCoverPng(data: CardData, artUrl: string): Promis
   g.fillStyle = '#ffe1ac';
   g.fillText(footerText, 216, 668, 350);
 
-  const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('Failed to render PNG blob');
-
-  const safeName = recipient.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim() || 'card';
-  downloadBlob(blob, `ngift-${data.occasion}-${safeName}.png`);
+  const dataUrl = output.toDataURL('image/png');
+  if (!options?.previewOnly) {
+    const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('Failed to render PNG blob');
+    const safeName = recipient.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim() || 'card';
+    downloadBlob(blob, `ngift-${data.occasion}-${safeName}.png`);
+  }
+  return dataUrl;
 }
 
-export async function exportGreetingWishPng(data: CardData, artUrl: string): Promise<void> {
+export async function exportGreetingWishPng(
+  data: CardData,
+  artUrl: string,
+  options?: { previewOnly?: boolean },
+): Promise<string> {
   const theme = OCCASION_THEMES[data.occasion];
   const copy = COPY[data.lang];
   const demo = DEMO_DATA[data.lang];
@@ -322,9 +333,12 @@ export async function exportGreetingWishPng(data: CardData, artUrl: string): Pro
 
   g.drawImage(logo, 216 - lw / 2, h - 30 - lh, lw, lh);
 
-  const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('Failed to render PNG blob');
-
-  const safeName = name.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim() || 'wishes';
-  downloadBlob(blob, `ngift-${data.occasion}-${data.lang}-${safeName}.png`);
+  const dataUrl = out.toDataURL('image/png');
+  if (!options?.previewOnly) {
+    const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('Failed to render PNG blob');
+    const safeName = name.replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim() || 'wishes';
+    downloadBlob(blob, `ngift-${data.occasion}-${data.lang}-${safeName}.png`);
+  }
+  return dataUrl;
 }

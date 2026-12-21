@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
+  Copy,
   ExternalLink,
   FileSpreadsheet,
   LifeBuoy,
@@ -9,6 +10,7 @@ import {
   Shield,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { BulkCsvPanel } from './components/BulkCsvPanel';
@@ -47,6 +49,8 @@ import { renderDesignArt } from './utils/designArt';
 import { exportCardCoverPng, exportGreetingWishPng } from './utils/exportPng';
 import {
   buildExternalBrowserUrl,
+  getExternalBrowserHref,
+  isAndroid,
   isInAppBrowser,
   openInDefaultBrowser,
 } from './utils/externalBrowser';
@@ -117,6 +121,11 @@ export function App() {
   const [pendingAutoAction, setPendingAutoAction] = useState<
     'open' | 'save-wish' | 'save-cover' | null
   >(null);
+  const [fallbackPngModal, setFallbackPngModal] = useState<{
+    dataUrl: string;
+    targetUrl: string;
+  } | null>(null);
+  const [copiedFallbackLink, setCopiedFallbackLink] = useState(false);
 
   const theme = OCCASION_THEMES[data.occasion];
   const isEn = data.lang === 'en';
@@ -248,6 +257,20 @@ export function App() {
         .finally(() => setIsSavingPng(false));
     }
   }, [pendingAutoAction, isViewer, isLoadingCard, data, artUrl]);
+
+  // Attempt immediate external-browser breakout on Android in-app browsers (e.g. Messenger/FB)
+  // once per session when a recipient lands on a shared gift link.
+  useEffect(() => {
+    if (!isViewer || canReturnToEditor || isLoadingCard || !inAppBrowser || !isAndroid()) return;
+    try {
+      const key = 'ngift_auto_breakout_v1';
+      if (sessionStorage.getItem(key) === window.location.href) return;
+      sessionStorage.setItem(key, window.location.href);
+    } catch {
+      // Ignore storage errors in restricted WebViews
+    }
+    openInDefaultBrowser(buildExternalBrowserUrl(window.location.href));
+  }, [isViewer, canReturnToEditor, isLoadingCard, inAppBrowser]);
 
   // Stop background music cleanly when leaving page or hiding tab
   useEffect(() => {
@@ -642,6 +665,19 @@ export function App() {
           : 'กำลังเปิดในเบราว์เซอร์เริ่มต้นเพื่อบันทึกภาพ PNG…',
       );
       openInDefaultBrowser(target);
+      window.setTimeout(() => {
+        if (!document.hidden) {
+          setIsSavingPng(true);
+          void exportCardCoverPng(data, artUrl, { previewOnly: true })
+            .then((dataUrl) => {
+              setCopiedFallbackLink(false);
+              setFallbackPngModal({ dataUrl, targetUrl: target });
+              setStatusMsg('');
+            })
+            .catch(() => setStatusMsg(COPY[data.lang].pngErrorMsg))
+            .finally(() => setIsSavingPng(false));
+        }
+      }, 950);
       return;
     }
     setIsSavingPng(true);
@@ -669,6 +705,19 @@ export function App() {
           : 'กำลังเปิดในเบราว์เซอร์เริ่มต้นเพื่อบันทึกภาพ PNG…',
       );
       openInDefaultBrowser(target);
+      window.setTimeout(() => {
+        if (!document.hidden) {
+          setIsSavingWish(true);
+          void exportGreetingWishPng(data, artUrl, { previewOnly: true })
+            .then((dataUrl) => {
+              setCopiedFallbackLink(false);
+              setFallbackPngModal({ dataUrl, targetUrl: target });
+              setWishStatus('');
+            })
+            .catch(() => setWishStatus(COPY[data.lang].pngErrorMsg))
+            .finally(() => setIsSavingWish(false));
+        }
+      }, 950);
       return;
     }
     setIsSavingWish(true);
@@ -729,20 +778,79 @@ export function App() {
         )}
 
         {!canReturnToEditor && inAppBrowser && (
-          <button
-            type="button"
-            onClick={() => {
-              const target = buildExternalBrowserUrl(
+          <a
+            href={getExternalBrowserHref(
+              buildExternalBrowserUrl(
                 window.location.href,
                 stage === 'reveal' ? { save: 'wish' } : { open: '1' },
-              );
-              openInDefaultBrowser(target);
-            }}
+              ),
+            )}
+            rel="noopener noreferrer"
             className="fixed top-3 left-3 z-30 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#f1cb94]/60 bg-[#081525]/95 px-3.5 py-1.5 text-xs font-medium text-[#ffe3ad] shadow-lg backdrop-blur transition hover:border-[#ffe3ad] hover:text-white"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             {data.lang === 'en' ? 'Open in Browser' : 'เปิดในเบราว์เซอร์'}
-          </button>
+          </a>
+        )}
+
+        {fallbackPngModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+            <div className="relative flex max-h-[92dvh] w-full max-w-sm flex-col items-center rounded-2xl border border-[#f1cb94]/40 bg-[#081525] p-4 text-center text-[#f5efe6] shadow-2xl">
+              <button
+                type="button"
+                onClick={() => setFallbackPngModal(null)}
+                aria-label="Close"
+                className="absolute top-3 right-3 rounded-full bg-white/10 p-1.5 text-[#efd5ac] transition hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <p className="pr-6 text-sm font-semibold text-[#ffe3ad]">
+                {data.lang === 'en'
+                  ? 'Long-press image to Save'
+                  : 'กดค้างที่รูปด้านล่าง แล้วเลือก “บันทึกรูปภาพ”'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#9eb1c8]">
+                {data.lang === 'en'
+                  ? 'Or tap ⋮ / ⋯ at top-right → Open in external browser'
+                  : 'หรือแตะปุ่ม ⋮ / ⋯ มุมบนขวาของแอปแชท → เปิดในเบราว์เซอร์ภายนอก'}
+              </p>
+              <div className="mt-3 w-full overflow-y-auto rounded-xl border border-white/10 bg-[#040c18] p-1.5">
+                <img
+                  src={fallbackPngModal.dataUrl}
+                  alt="nGift Card PNG"
+                  className="mx-auto max-h-[55dvh] w-auto rounded-lg object-contain"
+                />
+              </div>
+              <div className="mt-3 flex w-full gap-2">
+                <a
+                  href={getExternalBrowserHref(fallbackPngModal.targetUrl)}
+                  rel="noopener noreferrer"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#d8a24a] to-[#f2cb82] px-3 py-2 text-xs font-semibold text-[#081525]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {data.lang === 'en' ? 'Open in Browser' : 'เปิดในเบราว์เซอร์'}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(fallbackPngModal.targetUrl).then(() => {
+                      setCopiedFallbackLink(true);
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#f1cb94]/40 bg-white/5 px-3 py-2 text-xs font-medium text-[#ffe3ad]"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {copiedFallbackLink
+                    ? data.lang === 'en'
+                      ? 'Copied'
+                      : 'คัดลอกแล้ว'
+                    : data.lang === 'en'
+                      ? 'Copy Link'
+                      : 'คัดลอกลิงก์'}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </main>
     );

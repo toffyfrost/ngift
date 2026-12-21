@@ -1,12 +1,12 @@
 /**
  * Detects whether the current page is running inside a social/chat in-app WebView
  * (LINE, Facebook, Messenger, Instagram, TikTok, WeChat, X/Twitter, Zalo, etc.)
- * and provides helpers to break out into the device's default external browser.
+ * and provides helpers to break out into the device's external browser (Chrome / Safari).
  */
 
 const IN_APP_PATTERNS: readonly RegExp[] = [
   /\bLine\//i,
-  /\bFBAN\b|\bFBAV\b|\bFB_IAB\b|\bFBIOS\b|\bMessenger\b/i,
+  /\bFBAN\b|\bFBAV\b|\bFB_IAB\b|\bFBIOS\b|\bFB4A\b|\bMessenger\b|\bOrca-Android\b/i,
   /\bInstagram\b/i,
   /\bTikTok\b|\bBytedanceWebview\b|\bmusical_ly\b|\bByteLocale\b/i,
   /\bMicroMessenger\b/i,
@@ -55,7 +55,10 @@ export function buildExternalBrowserUrl(
   extraParams?: Record<string, string>,
 ): string {
   try {
-    const parsed = new URL(rawUrl, typeof window !== 'undefined' ? window.location.origin : undefined);
+    const parsed = new URL(
+      rawUrl,
+      typeof window !== 'undefined' ? window.location.origin : undefined,
+    );
     parsed.searchParams.set('openExternalBrowser', '1');
     if (extraParams) {
       for (const [key, value] of Object.entries(extraParams)) {
@@ -69,55 +72,70 @@ export function buildExternalBrowserUrl(
 }
 
 /**
- * Attempts to launch the given URL in the device's default external browser,
- * breaking out of LINE, Facebook, Messenger, Instagram, TikTok, and other in-app WebViews.
- * Returns true if a breakout navigation was triggered.
+ * Returns the best href to break out of an in-app browser into the external browser.
+ * - LINE: `https://...?openExternalBrowser=1`
+ * - Android (Messenger, Facebook, Instagram, TikTok, etc.):
+ *   `intent://<host><path>#Intent;scheme=https;package=com.android.chrome;...;end`
+ *   (Explicitly targeting `com.android.chrome` prevents Meta's WebView from swallowing the intent,
+ *   while `S.browser_fallback_url` gracefully handles devices without Chrome.)
+ * - iOS: `x-safari-https://...` (iOS 15+)
  */
-export function openInDefaultBrowser(targetUrl?: string): boolean {
-  if (typeof window === 'undefined') return false;
+export function getExternalBrowserHref(targetUrl?: string): string {
+  if (typeof window === 'undefined') return targetUrl || '';
   const externalUrl = buildExternalBrowserUrl(targetUrl || window.location.href);
 
-  // 1. LINE in-app browser natively honors `openExternalBrowser=1` on navigation
   if (isLineInAppBrowser()) {
-    window.location.href = externalUrl;
-    return true;
+    return externalUrl;
   }
 
-  // 2. Android in-app browsers (Facebook, Messenger, Instagram, TikTok, etc.)
-  //    Use Android VIEW intent without hardcoding a browser package so the OS opens the user's default browser.
   if (isAndroid()) {
     try {
       const parsed = new URL(externalUrl);
       const scheme = parsed.protocol.replace(':', '') || 'https';
       const stripped = externalUrl.replace(/^https?:\/\//i, '');
-      const intentUrl =
+      return (
         `intent://${stripped}#Intent;` +
         `scheme=${scheme};` +
+        `package=com.android.chrome;` +
         `action=android.intent.action.VIEW;` +
         `category=android.intent.category.BROWSABLE;` +
-        `S.browser_fallback_url=${encodeURIComponent(externalUrl)};end`;
-      window.location.href = intentUrl;
-      return true;
+        `S.browser_fallback_url=${encodeURIComponent(externalUrl)};end`
+      );
     } catch {
-      window.location.href = externalUrl;
-      return true;
+      return externalUrl;
     }
   }
 
-  // 3. iOS in-app browsers (Safari breakout via x-safari-https:// supported on iOS 15+)
   if (isIOS()) {
-    try {
-      const safariUrl = externalUrl.replace(/^https:\/\//i, 'x-safari-https://');
-      if (safariUrl !== externalUrl) {
-        window.location.href = safariUrl;
-        return true;
-      }
-    } catch {
-      // Fallback below
+    const safariUrl = externalUrl.replace(/^https:\/\//i, 'x-safari-https://');
+    if (safariUrl !== externalUrl) {
+      return safariUrl;
     }
   }
 
-  // 4. Generic fallback
-  window.open(externalUrl, '_blank', 'noopener,noreferrer');
-  return true;
+  return externalUrl;
+}
+
+/**
+ * Attempts to launch the given URL in the device's external browser (Chrome / Safari)
+ * using a real anchor click inside the current user gesture (more reliable in Messenger/Facebook
+ * WebViews than bare `window.location.href` assignments).
+ */
+export function openInDefaultBrowser(targetUrl?: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const href = getExternalBrowserHref(targetUrl);
+
+  try {
+    const a = document.createElement('a');
+    a.href = href;
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return true;
+  } catch {
+    window.location.href = href;
+    return true;
+  }
 }

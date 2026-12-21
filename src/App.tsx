@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
+  ExternalLink,
   FileSpreadsheet,
   LifeBuoy,
   LogOut,
@@ -37,12 +38,18 @@ import {
 import {
   createShareLink,
   decodeGiftHash,
+  encodeGiftHashLink,
   fetchCardStats,
   fetchShortCard,
   shareViaLine,
 } from './utils/codec';
 import { renderDesignArt } from './utils/designArt';
 import { exportCardCoverPng, exportGreetingWishPng } from './utils/exportPng';
+import {
+  buildExternalBrowserUrl,
+  isInAppBrowser,
+  openInDefaultBrowser,
+} from './utils/externalBrowser';
 import {
   playOpenChime,
   playRevealChord,
@@ -106,6 +113,10 @@ export function App() {
   const [hasBrandKit, setHasBrandKit] = useState(false);
   const [recentCards, setRecentCards] = useState<SentCardRecord[]>([]);
   const [isRefreshingStats, setIsRefreshingStats] = useState(false);
+  const [inAppBrowser] = useState(() => isInAppBrowser());
+  const [pendingAutoAction, setPendingAutoAction] = useState<
+    'open' | 'save-wish' | 'save-cover' | null
+  >(null);
 
   const theme = OCCASION_THEMES[data.occasion];
   const isEn = data.lang === 'en';
@@ -134,6 +145,30 @@ export function App() {
 
     const params = new URLSearchParams(window.location.search);
     const shortId = params.get('g');
+    const openParam = params.get('open');
+    const saveParam = params.get('save');
+
+    const scheduleAutoActionIfExternal = () => {
+      if (isInAppBrowser()) return;
+      if (saveParam === 'wish') {
+        setPendingAutoAction('save-wish');
+      } else if (saveParam === 'cover') {
+        setPendingAutoAction('save-cover');
+      } else if (openParam === '1') {
+        setPendingAutoAction('open');
+      }
+      if (openParam || saveParam) {
+        try {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete('open');
+          cleanUrl.searchParams.delete('save');
+          window.history.replaceState({}, '', cleanUrl.toString());
+        } catch {
+          // Non-critical history cleanup
+        }
+      }
+    };
+
     if (shortId) {
       setIsLoadingCard(true);
       const loaded = await fetchShortCard(shortId);
@@ -143,6 +178,7 @@ export function App() {
         setIsViewer(true);
         setCanReturnToEditor(false);
         setStatusMsg('');
+        scheduleAutoActionIfExternal();
         return;
       }
       setIsViewer(false);
@@ -159,6 +195,7 @@ export function App() {
         setIsViewer(true);
         setCanReturnToEditor(false);
         setStatusMsg('');
+        scheduleAutoActionIfExternal();
         return;
       }
       setIsViewer(false);
@@ -179,6 +216,38 @@ export function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [syncFromUrl]);
+
+  // Execute auto-open or auto-save once handed off to the default external browser
+  useEffect(() => {
+    if (!pendingAutoAction || !isViewer || isLoadingCard) return;
+    const action = pendingAutoAction;
+    setPendingAutoAction(null);
+
+    if (action === 'open') {
+      setBurstKey((k) => k + 1);
+      setStage('story');
+      return;
+    }
+
+    if (action === 'save-wish') {
+      setStage('reveal');
+      setIsSavingWish(true);
+      setWishStatus(COPY[data.lang].savingPngBtn);
+      void exportGreetingWishPng(data, artUrl)
+        .then(() => setWishStatus(COPY[data.lang].pngSavedMsg))
+        .catch(() => setWishStatus(COPY[data.lang].pngErrorMsg))
+        .finally(() => setIsSavingWish(false));
+      return;
+    }
+
+    if (action === 'save-cover') {
+      setIsSavingPng(true);
+      void exportCardCoverPng(data, artUrl)
+        .then(() => setStatusMsg(COPY[data.lang].pngSavedMsg))
+        .catch(() => setStatusMsg(COPY[data.lang].pngErrorMsg))
+        .finally(() => setIsSavingPng(false));
+    }
+  }, [pendingAutoAction, isViewer, isLoadingCard, data, artUrl]);
 
   // Stop background music cleanly when leaving page or hiding tab
   useEffect(() => {
@@ -386,17 +455,37 @@ export function App() {
   };
 
   const handleOpenGift = () => {
+    const openLocally = () => {
+      if (soundEnabled) {
+        void startAmbientMusic().then((started) => setBgmPlaying(started));
+        playOpenChime();
+      }
+      setBurstKey((k) => k + 1);
+      setStage('story');
+    };
+
     if (!isViewer) {
       if (!validateForm()) return;
       setIsViewer(true);
       setCanReturnToEditor(true);
+      openLocally();
+      return;
     }
-    if (soundEnabled) {
-      void startAmbientMusic().then((started) => setBgmPlaying(started));
-      playOpenChime();
+
+    // Break out of any in-app chat/social browser into the system default browser
+    if (!canReturnToEditor && inAppBrowser) {
+      const target = buildExternalBrowserUrl(window.location.href, { open: '1' });
+      openInDefaultBrowser(target);
+      // Fallback if a strict WebView blocks breakout so the user is never stuck
+      window.setTimeout(() => {
+        if (!document.hidden) {
+          openLocally();
+        }
+      }, 900);
+      return;
     }
-    setBurstKey((k) => k + 1);
-    setStage('story');
+
+    openLocally();
   };
 
   const handleFinishStory = useCallback(() => {
@@ -541,6 +630,20 @@ export function App() {
       validateForm();
       return;
     }
+    if (inAppBrowser) {
+      const baseUrl =
+        isViewer && !canReturnToEditor
+          ? window.location.href
+          : encodeGiftHashLink(data, effectiveCustomDomain);
+      const target = buildExternalBrowserUrl(baseUrl, { save: 'cover' });
+      setStatusMsg(
+        data.lang === 'en'
+          ? 'Opening in your default browser to save PNG…'
+          : 'กำลังเปิดในเบราว์เซอร์เริ่มต้นเพื่อบันทึกภาพ PNG…',
+      );
+      openInDefaultBrowser(target);
+      return;
+    }
     setIsSavingPng(true);
     setStatusMsg('');
     try {
@@ -554,6 +657,20 @@ export function App() {
   };
 
   const handleSaveWish = async () => {
+    if (inAppBrowser) {
+      const baseUrl =
+        isViewer && !canReturnToEditor
+          ? window.location.href
+          : encodeGiftHashLink(data, effectiveCustomDomain);
+      const target = buildExternalBrowserUrl(baseUrl, { save: 'wish' });
+      setWishStatus(
+        data.lang === 'en'
+          ? 'Opening in your default browser to save PNG…'
+          : 'กำลังเปิดในเบราว์เซอร์เริ่มต้นเพื่อบันทึกภาพ PNG…',
+      );
+      openInDefaultBrowser(target);
+      return;
+    }
     setIsSavingWish(true);
     setWishStatus(COPY[data.lang].savingPngBtn);
     try {
@@ -608,6 +725,23 @@ export function App() {
             className="fixed top-3 left-3 z-30 cursor-pointer rounded-full border border-[#b7a37e]/50 bg-[#081525]/95 px-3.5 py-1.5 text-xs font-medium text-[#efd5ac] backdrop-blur transition hover:border-[#f1cb94] hover:text-white"
           >
             {COPY[data.lang].editBackBtn}
+          </button>
+        )}
+
+        {!canReturnToEditor && inAppBrowser && (
+          <button
+            type="button"
+            onClick={() => {
+              const target = buildExternalBrowserUrl(
+                window.location.href,
+                stage === 'reveal' ? { save: 'wish' } : { open: '1' },
+              );
+              openInDefaultBrowser(target);
+            }}
+            className="fixed top-3 left-3 z-30 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#f1cb94]/60 bg-[#081525]/95 px-3.5 py-1.5 text-xs font-medium text-[#ffe3ad] shadow-lg backdrop-blur transition hover:border-[#ffe3ad] hover:text-white"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            {data.lang === 'en' ? 'Open in Browser' : 'เปิดในเบราว์เซอร์'}
           </button>
         )}
       </main>

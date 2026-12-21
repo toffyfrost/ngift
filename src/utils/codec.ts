@@ -109,7 +109,7 @@ export function encodeGiftHashLink(data: CardData, customDomain?: string): strin
   };
 
   const base = resolveBaseOrigin(customDomain);
-  return `${base}/#gift=${toBase64Url(JSON.stringify(payload))}`;
+  return `${base}/?openExternalBrowser=1#gift=${toBase64Url(JSON.stringify(payload))}`;
 }
 
 function sanitizeVoiceAudio(raw: unknown): string {
@@ -159,7 +159,7 @@ export async function createShareLink(
       if (json.id && /^[a-zA-Z0-9_-]{10,24}$/.test(json.id)) {
         const base = resolveBaseOrigin(customDomain);
         return {
-          url: `${base}/?g=${json.id}`,
+          url: `${base}/?g=${json.id}&openExternalBrowser=1`,
           shortId: json.id,
           isShort: true,
         };

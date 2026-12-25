@@ -442,9 +442,16 @@ export function App() {
     return form.reportValidity();
   };
 
+  // Switch active BGM melody immediately if the user changes occasion while music is playing
+  useEffect(() => {
+    if (bgmPlaying && soundEnabled) {
+      void startAmbientMusic(data.occasion);
+    }
+  }, [data.occasion, bgmPlaying, soundEnabled]);
+
   const handleEnableSound = () => {
     setSoundEnabled(true);
-    void startAmbientMusic().then((started) => {
+    void startAmbientMusic(data.occasion).then((started) => {
       setBgmPlaying(started);
     });
   };
@@ -457,7 +464,7 @@ export function App() {
       return;
     }
     setSoundEnabled(true);
-    void startAmbientMusic().then((started) => {
+    void startAmbientMusic(data.occasion).then((started) => {
       setBgmPlaying(started);
     });
   };
@@ -469,7 +476,7 @@ export function App() {
     setStage('front');
     setWishStatus('');
     if (soundEnabled) {
-      void startAmbientMusic().then((started) => setBgmPlaying(started));
+      void startAmbientMusic(data.occasion).then((started) => setBgmPlaying(started));
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
@@ -486,8 +493,8 @@ export function App() {
   const handleOpenGift = () => {
     const openLocally = () => {
       if (soundEnabled) {
-        void startAmbientMusic().then((started) => setBgmPlaying(started));
-        playOpenChime();
+        void startAmbientMusic(data.occasion).then((started) => setBgmPlaying(started));
+        playOpenChime(data.occasion);
       }
       setBurstKey((k) => k + 1);
       setStage('story');

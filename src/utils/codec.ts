@@ -182,10 +182,9 @@ export async function fetchShortCard(id: string): Promise<CardData | null> {
     const raw = (await res.json()) as Partial<CardData>;
     if (
       typeof raw.person !== 'string' ||
-      typeof raw.org !== 'string' ||
+      (raw.org !== undefined && typeof raw.org !== 'string') ||
       typeof raw.rep !== 'string' ||
       !raw.person.trim() ||
-      !raw.org.trim() ||
       !raw.rep.trim()
     ) {
       return null;
@@ -201,7 +200,7 @@ export async function fetchShortCard(id: string): Promise<CardData | null> {
 
     return {
       person: raw.person.trim().slice(0, FIELD_LIMITS.person),
-      org: raw.org.trim().slice(0, FIELD_LIMITS.org),
+      org: typeof raw.org === 'string' ? raw.org.trim().slice(0, FIELD_LIMITS.org) : '',
       rep: raw.rep.trim().slice(0, FIELD_LIMITS.rep),
       lang,
       occasion: sanitizeOccasion(raw.occasion),
@@ -263,7 +262,6 @@ export function decodeGiftHash(hash: string): CardData | null {
         typeof o === 'string' &&
         typeof r === 'string' &&
         p.trim() &&
-        o.trim() &&
         r.trim() &&
         p.length <= FIELD_LIMITS.person &&
         o.length <= FIELD_LIMITS.org &&
@@ -293,7 +291,6 @@ export function decodeGiftHash(hash: string): CardData | null {
         typeof obj.o === 'string' &&
         typeof obj.r === 'string' &&
         obj.p.trim() &&
-        obj.o.trim() &&
         obj.r.trim() &&
         obj.p.length <= FIELD_LIMITS.person &&
         obj.o.length <= FIELD_LIMITS.org &&

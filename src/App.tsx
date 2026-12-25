@@ -655,7 +655,7 @@ export function App() {
   };
 
   const handleSavePng = async () => {
-    if (!data.person.trim() || !data.org.trim()) {
+    if (!data.person.trim()) {
       validateForm();
       return;
     }

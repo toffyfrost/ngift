@@ -61,7 +61,7 @@ export async function exportCardCoverPng(
   const theme = OCCASION_THEMES[data.occasion];
   const demo = DEMO_DATA[data.lang];
   const recipient = data.person.trim() || demo.person;
-  const company = data.org.trim() || demo.org;
+  const company = data.org.trim();
   const logoSrc = data.design.logo || '/ngift-logo.svg';
   const logoScale = (data.design.logoSize || 100) / 100;
   const footerText =
@@ -144,7 +144,7 @@ export async function exportCardCoverPng(
   let companyLines: string[] = [];
   do {
     nameLines = wrapCoverLines(g, recipient, size, 500, 360);
-    companyLines = wrapCoverLines(g, company, Math.max(13, size - 7), 400, 360);
+    companyLines = company ? wrapCoverLines(g, company, Math.max(13, size - 7), 400, 360) : [];
     if (nameLines.length * (size + 7) + companyLines.length * Math.max(19, size) <= 112) break;
     size--;
   } while (size >= 13);
@@ -159,11 +159,13 @@ export async function exportCardCoverPng(
     g.fillText(line, 216, y, 360);
   }
 
-  g.fillStyle = '#d5deeb';
-  g.font = `400 ${Math.max(13, size - 7)}px "IBM Plex Sans Thai", sans-serif`;
-  for (const line of companyLines) {
-    y += lineHeight;
-    g.fillText(line, 216, y, 360);
+  if (companyLines.length > 0) {
+    g.fillStyle = '#d5deeb';
+    g.font = `400 ${Math.max(13, size - 7)}px "IBM Plex Sans Thai", sans-serif`;
+    for (const line of companyLines) {
+      y += lineHeight;
+      g.fillText(line, 216, y, 360);
+    }
   }
 
   g.font = '38px "Pinyon Script", Georgia, cursive';
@@ -189,7 +191,7 @@ export async function exportGreetingWishPng(
   const copy = COPY[data.lang];
   const demo = DEMO_DATA[data.lang];
   const name = data.person.trim() || demo.person;
-  const org = data.org.trim() || demo.org;
+  const org = data.org.trim();
   const rep = data.rep.trim() || demo.rep;
   const defaultGreeting =
     data.lang === 'en' ? theme.defaultGreetingEn : theme.defaultGreetingTh;
@@ -263,7 +265,7 @@ export async function exportGreetingWishPng(
   };
 
   addBlock(name, 23, 500, '#fff3da', 34, 0);
-  addBlock(org, 16, 400, '#d5dfeb', 24, 3);
+  if (org) addBlock(org, 16, 400, '#d5dfeb', 24, 3);
   addBlock(text, 18, 400, '#fff7eb', 30, 24);
   addBlock(closing, 15, 400, '#c4d1e0', 23, 23);
   addBlock(rep, 22, 500, '#ffd08c', 32, 4);

@@ -76,6 +76,8 @@ export function CardEditor({
 }: CardEditorProps) {
   const copy = COPY[data.lang];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastOrgRef = useRef<string>(data.org);
+  const [showOrg, setShowOrg] = useState<boolean>(true);
   const [customizeOpen, setCustomizeOpen] = useState(true);
   const [recentOpen, setRecentOpen] = useState(false);
   const [isProcessingLogo, setIsProcessingLogo] = useState(false);
@@ -201,18 +203,62 @@ export function CardEditor({
         </div>
 
         <div>
-          <label htmlFor="org" className="mb-1.5 block text-sm text-[#dce6f5]">
-            {copy.orgLabel}
-          </label>
-          <input
-            id="org"
-            required
-            maxLength={FIELD_LIMITS.org}
-            value={data.org}
-            onChange={(e) => onChange({ org: e.target.value })}
-            placeholder={copy.orgPlaceholder}
-            className="w-full rounded-[11px] border border-[#3a4d66] bg-[#0a182a] px-4 py-2.5 text-white placeholder-[#677d99] transition focus:border-[#ebc081] focus:outline-none focus:ring-2 focus:ring-[#ebc081]/35"
-          />
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label htmlFor="org" className="text-sm text-[#dce6f5]">
+              {copy.orgLabel}{' '}
+              <span className="text-xs text-[#7f95b0]">
+                {data.lang === 'en' ? '(optional)' : '(ไม่บังคับ)'}
+              </span>
+            </label>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showOrg}
+              onClick={() => {
+                if (showOrg) {
+                  if (data.org.trim()) lastOrgRef.current = data.org;
+                  setShowOrg(false);
+                  onChange({ org: '' });
+                } else {
+                  setShowOrg(true);
+                  if (!data.org && lastOrgRef.current) {
+                    onChange({ org: lastOrgRef.current });
+                  }
+                }
+              }}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                showOrg
+                  ? 'border-[#f1cb94]/60 bg-[#f1cb94]/15 text-[#ffe3ad]'
+                  : 'border-[#33465f] bg-[#0a182a] text-[#8ea3bc] hover:text-white'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full transition ${
+                  showOrg ? 'bg-[#f1cb94]' : 'bg-[#566b85]'
+                }`}
+              />
+              {showOrg
+                ? data.lang === 'en'
+                  ? 'Shown'
+                  : 'แสดง'
+                : data.lang === 'en'
+                  ? 'Hidden'
+                  : 'ซ่อนไว้'}
+            </button>
+          </div>
+          {showOrg && (
+            <input
+              id="org"
+              maxLength={FIELD_LIMITS.org}
+              value={data.org}
+              onChange={(e) => {
+                lastOrgRef.current = e.target.value;
+                onChange({ org: e.target.value });
+              }}
+              placeholder={copy.orgPlaceholder}
+              className="w-full rounded-[11px] border border-[#3a4d66] bg-[#0a182a] px-4 py-2.5 text-white placeholder-[#677d99] transition focus:border-[#ebc081] focus:outline-none focus:ring-2 focus:ring-[#ebc081]/35"
+            />
+          )}
         </div>
 
         <div>
@@ -576,7 +622,8 @@ export function CardEditor({
                     <div className="min-w-0">
                       <div className="truncate font-medium text-[#fff5df]">{item.person}</div>
                       <div className="truncate text-[11px] text-[#8fa4bd]">
-                        {item.org} · {data.lang === 'en' ? occTheme.labelEn : occTheme.labelTh}
+                        {item.org ? `${item.org} · ` : ''}
+                        {data.lang === 'en' ? occTheme.labelEn : occTheme.labelTh}
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">

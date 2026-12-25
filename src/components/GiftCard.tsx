@@ -60,7 +60,7 @@ export function GiftCard({
   const theme = OCCASION_THEMES[data.occasion];
   const demo = DEMO_DATA[data.lang];
   const displayName = data.person.trim() || demo.person;
-  const displayOrg = data.org.trim() || demo.org;
+  const displayOrg = data.org.trim();
   const displayRep = data.rep.trim() || demo.rep;
   const storyLines = data.lang === 'en' ? theme.storyLinesEn : theme.storyLinesTh;
   const defaultGreeting = data.lang === 'en' ? theme.defaultGreetingEn : theme.defaultGreetingTh;
@@ -404,13 +404,15 @@ export function GiftCard({
               >
                 {displayName}
               </div>
-              <div
-                className={`mt-1.5 text-[#d5deeb] drop-shadow-[0_1px_10px_rgba(2,9,20,0.9)] [text-wrap:balance] ${
-                  isLongHeader ? 'text-sm' : 'text-[15px]'
-                }`}
-              >
-                {displayOrg}
-              </div>
+              {displayOrg && (
+                <div
+                  className={`mt-1.5 text-[#d5deeb] drop-shadow-[0_1px_10px_rgba(2,9,20,0.9)] [text-wrap:balance] ${
+                    isLongHeader ? 'text-sm' : 'text-[15px]'
+                  }`}
+                >
+                  {displayOrg}
+                </div>
+              )}
             </motion.div>
 
             <div className="mt-auto mb-[max(4.5svh,28px)] flex flex-col items-center gap-2.5">
@@ -545,9 +547,11 @@ export function GiftCard({
               <div className="mt-1 text-[clamp(20px,2.8svh,26px)] font-medium leading-snug text-[#fff5df] [text-wrap:balance]">
                 {displayName}
               </div>
-              <div className="mt-1 text-[15px] text-[#d5deeb] [text-wrap:balance]">
-                {displayOrg}
-              </div>
+              {displayOrg && (
+                <div className="mt-1 text-[15px] text-[#d5deeb] [text-wrap:balance]">
+                  {displayOrg}
+                </div>
+              )}
 
               <p className="my-5 whitespace-pre-line text-[clamp(15px,2.05svh,18px)] leading-[1.75] text-[#f8f2e9] [text-wrap:balance]">
                 {displayGreeting}

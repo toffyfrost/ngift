@@ -44,10 +44,9 @@ export default async (req: Request): Promise<Response> => {
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       if (
         typeof parsed.person !== 'string' ||
-        typeof parsed.org !== 'string' ||
+        (parsed.org !== undefined && typeof parsed.org !== 'string') ||
         typeof parsed.rep !== 'string' ||
         !parsed.person.trim() ||
-        !parsed.org.trim() ||
         !parsed.rep.trim()
       ) {
         return new Response(JSON.stringify({ error: 'Invalid card payload' }), {

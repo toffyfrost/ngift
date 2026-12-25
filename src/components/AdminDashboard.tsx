@@ -170,8 +170,17 @@ export function AdminDashboard({
   }, [dashboard]);
 
   const occasionItems = useMemo(() => {
-    const occ = dashboard?.occasions || { newyear2027: 0, cny: 0, thankyou: 0, birthday: 0 };
-    const total = Math.max(1, occ.newyear2027 + occ.cny + occ.thankyou + occ.birthday);
+    const occ = dashboard?.occasions || {
+      newyear2027: 0,
+      christmas: 0,
+      cny: 0,
+      thankyou: 0,
+      birthday: 0,
+    };
+    const total = Math.max(
+      1,
+      occ.newyear2027 + (occ.christmas || 0) + occ.cny + occ.thankyou + occ.birthday,
+    );
     return [
       {
         id: 'newyear2027',
@@ -179,6 +188,13 @@ export function AdminDashboard({
         count: occ.newyear2027,
         pct: Math.round((occ.newyear2027 / total) * 100),
         color: '#f1cb94',
+      },
+      {
+        id: 'christmas',
+        label: isEn ? 'Merry Christmas' : 'เมอร์รี่คริสต์มาส',
+        count: occ.christmas || 0,
+        pct: Math.round(((occ.christmas || 0) / total) * 100),
+        color: '#dc2626',
       },
       {
         id: 'cny',
@@ -438,7 +454,7 @@ export function AdminDashboard({
                   {isEn ? 'Theme Usage Share' : 'สัดส่วนธีมการ์ดที่ใช้งาน'}
                 </h2>
                 <p className="text-xs text-[#8ea3bc]">
-                  {isEn ? 'Distribution across 4 occasion themes' : 'แบ่งตามโอกาสพิเศษทั้ง 4 ธีม'}
+                  {isEn ? 'Distribution across 5 occasion themes' : 'แบ่งตามโอกาสพิเศษทั้ง 5 ธีม'}
                 </p>
 
                 <div className="mt-5 space-y-4">

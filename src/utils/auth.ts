@@ -79,6 +79,7 @@ export interface AdminDashboardData {
   dailyTraffic: { date: string; cardsCreated: number; cardViews: number }[];
   occasions: {
     newyear2027: number;
+    christmas: number;
     cny: number;
     thankyou: number;
     birthday: number;

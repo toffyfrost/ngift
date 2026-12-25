@@ -131,8 +131,14 @@ export function App() {
   const isEn = data.lang === 'en';
   const effectiveCustomDomain = appMode === 'team' ? teamConfig.customDomain : '';
 
-  // Re-render custom hand/glove & gift box artwork whenever design changes
+  // Re-render custom hand/glove & gift box artwork whenever design changes,
+  // or use the occasion's dedicated artwork (e.g. Merry Christmas Santa/Reindeer/Tree)
   useEffect(() => {
+    const fixedArtwork = OCCASION_THEMES[data.occasion]?.artworkUrl;
+    if (fixedArtwork) {
+      setArtUrl(fixedArtwork);
+      return;
+    }
     let active = true;
     renderDesignArt(data.design.hand, data.design.box)
       .then((url) => {
@@ -144,7 +150,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [data.design.hand, data.design.box]);
+  }, [data.occasion, data.design.hand, data.design.box]);
 
   // Sync route from ?g=<shortId> or #gift=<hash>
   const syncFromUrl = useCallback(async () => {

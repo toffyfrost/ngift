@@ -157,7 +157,7 @@ export async function recordAnalyticsEvent(
       : {
           totalCards: 0,
           totalViews: 0,
-          occasions: { newyear2027: 0, cny: 0, thankyou: 0, birthday: 0 },
+          occasions: { newyear2027: 0, christmas: 0, cny: 0, thankyou: 0, birthday: 0 },
         };
 
     if (event === 'card_created') {

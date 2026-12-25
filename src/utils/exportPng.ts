@@ -85,17 +85,33 @@ export async function exportCardCoverPng(
   g.fillStyle = theme.cardBg;
   g.fillRect(0, 0, 432, 720);
 
-  const artHeight = (432 * gift.naturalHeight) / gift.naturalWidth;
-  g.drawImage(gift, 0, 108 + Math.max(0, logoScale - 1) * 35, 432, artHeight);
+  if (theme.artworkUrl) {
+    const coverScale = Math.max(432 / gift.naturalWidth, 720 / gift.naturalHeight);
+    const drawW = gift.naturalWidth * coverScale;
+    const drawH = gift.naturalHeight * coverScale;
+    g.drawImage(gift, (432 - drawW) / 2, (720 - drawH) / 2, drawW, drawH);
 
-  const shade = g.createLinearGradient(0, 0, 0, 720);
-  shade.addColorStop(0, theme.cardBg);
-  shade.addColorStop(0.17, theme.cardBg);
-  shade.addColorStop(0.36, `${theme.cardBg}00`);
-  shade.addColorStop(0.77, `${theme.cardBg}00`);
-  shade.addColorStop(0.98, theme.cardBg);
-  g.fillStyle = shade;
-  g.fillRect(0, 0, 432, 720);
+    const shade = g.createLinearGradient(0, 0, 0, 720);
+    shade.addColorStop(0, `${theme.cardBg}cc`);
+    shade.addColorStop(0.24, `${theme.cardBg}55`);
+    shade.addColorStop(0.38, `${theme.cardBg}00`);
+    shade.addColorStop(0.76, `${theme.cardBg}00`);
+    shade.addColorStop(1, `${theme.cardBg}d8`);
+    g.fillStyle = shade;
+    g.fillRect(0, 0, 432, 720);
+  } else {
+    const artHeight = (432 * gift.naturalHeight) / gift.naturalWidth;
+    g.drawImage(gift, 0, 108 + Math.max(0, logoScale - 1) * 35, 432, artHeight);
+
+    const shade = g.createLinearGradient(0, 0, 0, 720);
+    shade.addColorStop(0, theme.cardBg);
+    shade.addColorStop(0.17, theme.cardBg);
+    shade.addColorStop(0.36, `${theme.cardBg}00`);
+    shade.addColorStop(0.77, `${theme.cardBg}00`);
+    shade.addColorStop(0.98, theme.cardBg);
+    g.fillStyle = shade;
+    g.fillRect(0, 0, 432, 720);
+  }
 
   for (let i = 0; i < 85; i++) {
     const sx = (i * 137.52) % 432;
@@ -267,10 +283,19 @@ export async function exportGreetingWishPng(
   g.fillStyle = theme.cardBg;
   g.fillRect(0, 0, 432, h);
 
-  const artH = (530 * gift.naturalHeight) / gift.naturalWidth;
-  g.globalAlpha = 0.14;
-  g.drawImage(gift, -49, (h - artH) / 2, 530, artH);
-  g.globalAlpha = 1;
+  if (theme.artworkUrl) {
+    const coverScale = Math.max(432 / gift.naturalWidth, h / gift.naturalHeight);
+    const drawW = gift.naturalWidth * coverScale;
+    const drawH = gift.naturalHeight * coverScale;
+    g.globalAlpha = 0.24;
+    g.drawImage(gift, (432 - drawW) / 2, (h - drawH) / 2, drawW, drawH);
+    g.globalAlpha = 1;
+  } else {
+    const artH = (530 * gift.naturalHeight) / gift.naturalWidth;
+    g.globalAlpha = 0.14;
+    g.drawImage(gift, -49, (h - artH) / 2, 530, artH);
+    g.globalAlpha = 1;
+  }
 
   const shade = g.createLinearGradient(0, 0, 0, h);
   shade.addColorStop(0, theme.cardBg);

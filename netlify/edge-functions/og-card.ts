@@ -8,7 +8,7 @@ interface StoredCardMeta {
   org?: string;
   rep?: string;
   lang?: 'th' | 'en';
-  occasion?: 'newyear2027' | 'cny' | 'thankyou' | 'birthday';
+  occasion?: 'newyear2027' | 'christmas' | 'cny' | 'thankyou' | 'birthday';
 }
 
 function escapeHtmlAttr(input: string): string {
@@ -27,6 +27,8 @@ function buildMeta(card: StoredCardMeta): { title: string; description: string }
 
   const occasionLabel = (() => {
     switch (card.occasion) {
+      case 'christmas':
+        return isEn ? 'Merry Christmas Gift' : 'การ์ดอวยพรเมอร์รี่คริสต์มาส';
       case 'cny':
         return isEn ? 'Chinese New Year Gift' : 'ของขวัญตรุษจีน';
       case 'thankyou':

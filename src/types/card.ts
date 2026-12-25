@@ -4,7 +4,7 @@ export type CardStage = 'front' | 'story' | 'reveal';
 
 export type GreetingMode = 'standard' | 'custom';
 
-export type CardOccasion = 'newyear2027' | 'cny' | 'thankyou' | 'birthday';
+export type CardOccasion = 'newyear2027' | 'christmas' | 'cny' | 'thankyou' | 'birthday';
 
 export interface CardDesign {
   hand: number; // 0..5
@@ -56,6 +56,8 @@ export interface OccasionTheme {
   defaultGreetingEn: string;
   sharePrefixTh: string;
   sharePrefixEn: string;
+  /** Optional dedicated full-bleed artwork URL (replaces the gloved-hands gift box image). */
+  artworkUrl?: string;
 }
 
 export const OCCASION_THEMES: Record<CardOccasion, OccasionTheme> = {
@@ -86,6 +88,35 @@ export const OCCASION_THEMES: Record<CardOccasion, OccasionTheme> = {
       'Thank you for your trust and partnership\nthroughout the past year.\n\nWishing you a joyful, healthy,\nand remarkably successful 2027 ahead.',
     sharePrefixTh: 'ของขวัญปีใหม่ 2027 จาก ngift สำหรับคุณ 🎁\n',
     sharePrefixEn: 'A New Year 2027 gift for you from ngift 🎁\n',
+  },
+  christmas: {
+    id: 'christmas',
+    labelTh: 'เมอร์รี่คริสต์มาส',
+    labelEn: 'Merry Christmas',
+    cardBg: '#2b0509',
+    revealBg: 'radial-gradient(ellipse at 50% 40%, rgba(142,18,28,0.68), rgba(34,5,9,0.92))',
+    studioGlow: 'radial-gradient(ellipse at 25% 32%, #75111c 0%, #2d060b 52%, #170306 100%)',
+    frameColor: 'rgba(247, 211, 128, 0.56)',
+    scriptFront: 'Merry Christmas',
+    scriptEnd: 'Merry Christmas',
+    heroDisplay: '🎄',
+    storyLinesTh: [
+      'ในคืนคริสต์มาสอันแสนอบอุ่นนี้\nขอส่งต่อความสุขและรอยยิ้มถึงคุณ',
+      'ขอให้เสียงระฆังและแสงดาว\nนำพาแต่เรื่องราวดี ๆ เข้ามาในชีวิต',
+      'อบอุ่นหัวใจ สมหวังในทุกคำอธิษฐาน\nและมีความสุขตลอดเทศกาลนะครับ',
+    ],
+    storyLinesEn: [
+      'On this warm and magical Christmas,\nwe send our brightest wishes to you',
+      'May twinkling lights and festive cheer\nfill your heart and home with joy',
+      'Wishing you peace, love,\nand wonderful memories this season',
+    ],
+    defaultGreetingTh:
+      'เมอร์รี่คริสต์มาสนะครับ\n\nขอให้เทศกาลแห่งความสุขนี้\nนำพาความอบอุ่น รอยยิ้ม เสียงหัวเราะ\nและสิ่งดี ๆ มาสู่คุณและคนที่คุณรักตลอดไปครับ',
+    defaultGreetingEn:
+      'Merry Christmas!\n\nWishing you a season filled with warmth,\nlaughter, love, and magical moments\nwith everyone you hold dear.',
+    sharePrefixTh: 'การ์ดอวยพรเมอร์รี่คริสต์มาสจาก ngift สำหรับคุณ 🎄\n',
+    sharePrefixEn: 'A Merry Christmas gift card for you from ngift 🎄\n',
+    artworkUrl: '/christmas-card.jpg',
   },
   cny: {
     id: 'cny',
@@ -175,6 +206,7 @@ export const OCCASION_THEMES: Record<CardOccasion, OccasionTheme> = {
 
 export const OCCASION_LIST: readonly CardOccasion[] = [
   'newyear2027',
+  'christmas',
   'cny',
   'thankyou',
   'birthday',
@@ -195,7 +227,7 @@ export const FIELD_LIMITS = {
   customMessage: 300,
 } as const;
 
-export const MASCOT_ICONS = ['', '🐻', '🐰', '🐱', '🐶', '🐼', '🐧', '🦊', '🦁', '🥳', '⛄'] as const;
+export const MASCOT_ICONS = ['', '🎅', '🦌', '🎄', '⛄', '🐻', '🐰', '🐱', '🐶', '🐼', '🥳'] as const;
 
 export const HAND_OPTIONS: Record<CardLanguage, readonly string[]> = {
   th: [

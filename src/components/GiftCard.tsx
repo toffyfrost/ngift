@@ -261,18 +261,35 @@ export function GiftCard({
       {/* Background Gift Artwork */}
       <motion.div
         aria-hidden="true"
-        className="gift-art-mask absolute inset-0 -z-20 bg-no-repeat"
+        className={`${theme.artworkUrl ? '' : 'gift-art-mask '}absolute inset-0 -z-20 bg-no-repeat`}
         style={{
           backgroundImage: `url("${artUrl}")`,
-          backgroundPosition: 'center calc(50% + 42px)',
-          backgroundSize: isOpened ? '100% auto' : 'min(100%, 59svh) auto',
+          backgroundPosition: theme.artworkUrl ? 'center center' : 'center calc(50% + 42px)',
+          backgroundSize: theme.artworkUrl
+            ? 'cover'
+            : isOpened
+              ? '100% auto'
+              : 'min(100%, 59svh) auto',
         }}
         animate={{
-          opacity: isOpened ? 0.14 : 1,
-          scale: isOpened ? 1.6 : 1,
+          opacity: isOpened ? (theme.artworkUrl ? 0.22 : 0.14) : 1,
+          scale: isOpened ? (theme.artworkUrl ? 1.15 : 1.6) : 1,
         }}
         transition={{ duration: 1.4, ease: [0.22, 1, 0.36, 1] }}
       />
+
+      {/* Soft top & bottom contrast scrim for full-bleed themed artworks (e.g. Christmas) */}
+      {theme.artworkUrl && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10"
+          style={{
+            background: isOpened
+              ? 'linear-gradient(180deg, rgba(43,5,9,0.58) 0%, rgba(43,5,9,0.38) 50%, rgba(30,4,7,0.72) 100%)'
+              : 'linear-gradient(180deg, rgba(43,5,9,0.68) 0%, rgba(43,5,9,0.12) 28%, rgba(43,5,9,0.06) 66%, rgba(32,4,8,0.76) 100%)',
+          }}
+        />
+      )}
 
       {/* Golden opening flash */}
       <AnimatePresence>

@@ -91,7 +91,7 @@ export default async (req: Request): Promise<Response> => {
         : {
             totalCards: 0,
             totalViews: 0,
-            occasions: { newyear2027: 0, cny: 0, thankyou: 0, birthday: 0 },
+            occasions: { newyear2027: 0, christmas: 0, cny: 0, thankyou: 0, birthday: 0 },
           };
 
       const dailyTraffic: { date: string; cardsCreated: number; cardViews: number }[] = [];
@@ -140,6 +140,7 @@ export default async (req: Request): Promise<Response> => {
           dailyTraffic,
           occasions: {
             newyear2027: summary.occasions?.newyear2027 || 0,
+            christmas: summary.occasions?.christmas || 0,
             cny: summary.occasions?.cny || 0,
             thankyou: summary.occasions?.thankyou || 0,
             birthday: summary.occasions?.birthday || 0,

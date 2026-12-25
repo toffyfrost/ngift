@@ -261,43 +261,46 @@ export function CardEditor({
               className="overflow-hidden"
             >
               <div className="mt-3.5 space-y-3.5 border-t border-[#22354f] pt-3.5">
-                {/* Hands holding gift */}
-                <div>
-                  <label htmlFor="hand" className="mb-1.5 block text-sm text-[#dce6f5]">
-                    {copy.handLabel}
-                  </label>
-                  <select
-                    id="hand"
-                    value={data.design.hand}
-                    onChange={(e) => onDesignChange({ hand: Number(e.target.value) })}
-                    className="w-full cursor-pointer rounded-[10px] border border-[#425969] bg-[#15283d] px-3 py-2 text-sm text-[#f9efdb] focus:border-[#ebc081] focus:outline-none"
-                  >
-                    {HAND_OPTIONS[data.lang].map((label, idx) => (
-                      <option key={idx} value={idx}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {/* Hands holding gift & Gift box style (only for gloved-box themes) */}
+                {!OCCASION_THEMES[data.occasion]?.artworkUrl && (
+                  <>
+                    <div>
+                      <label htmlFor="hand" className="mb-1.5 block text-sm text-[#dce6f5]">
+                        {copy.handLabel}
+                      </label>
+                      <select
+                        id="hand"
+                        value={data.design.hand}
+                        onChange={(e) => onDesignChange({ hand: Number(e.target.value) })}
+                        className="w-full cursor-pointer rounded-[10px] border border-[#425969] bg-[#15283d] px-3 py-2 text-sm text-[#f9efdb] focus:border-[#ebc081] focus:outline-none"
+                      >
+                        {HAND_OPTIONS[data.lang].map((label, idx) => (
+                          <option key={idx} value={idx}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                {/* Gift box style */}
-                <div>
-                  <label htmlFor="box" className="mb-1.5 block text-sm text-[#dce6f5]">
-                    {copy.boxLabel}
-                  </label>
-                  <select
-                    id="box"
-                    value={data.design.box}
-                    onChange={(e) => onDesignChange({ box: Number(e.target.value) })}
-                    className="w-full cursor-pointer rounded-[10px] border border-[#425969] bg-[#15283d] px-3 py-2 text-sm text-[#f9efdb] focus:border-[#ebc081] focus:outline-none"
-                  >
-                    {BOX_OPTIONS[data.lang].map((label, idx) => (
-                      <option key={idx} value={idx}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    <div>
+                      <label htmlFor="box" className="mb-1.5 block text-sm text-[#dce6f5]">
+                        {copy.boxLabel}
+                      </label>
+                      <select
+                        id="box"
+                        value={data.design.box}
+                        onChange={(e) => onDesignChange({ box: Number(e.target.value) })}
+                        className="w-full cursor-pointer rounded-[10px] border border-[#425969] bg-[#15283d] px-3 py-2 text-sm text-[#f9efdb] focus:border-[#ebc081] focus:outline-none"
+                      >
+                        {BOX_OPTIONS[data.lang].map((label, idx) => (
+                          <option key={idx} value={idx}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
 
                 {/* Closing emoji picker */}
                 <div>
